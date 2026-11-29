@@ -757,6 +757,9 @@
                     <button class="btn btn-warning btn-sm" onclick="recheckCookies()">
                         <i class="fas fa-rotate"></i> 쿠키 재검사
                     </button>
+                    <button class="btn btn-danger btn-sm" onclick="apexSys('purge',this)">
+                        <i class="fas fa-trash"></i> 사용·무효 쿠키만 삭제
+                    </button>
                     <span id="cookie-status" style="font-size:12px;color:#8b96a8;"></span>
                 </div>
                 <p style="color:#8b96a8;font-size:12px;margin:8px 0 12px;">
@@ -1019,7 +1022,6 @@
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <button class="btn btn-primary" type="button" onclick="apexSys('backup',this)">지금 백업</button>
     <button class="btn btn-secondary" type="button" onclick="apexSys('board',this)">재고 보드 갱신</button>
-    <button class="btn btn-danger" type="button" onclick="apexSys('purge',this)">만료·사용 쿠키 일괄삭제</button>
   </div>
   <div id="apex-sys-msg" style="margin-top:8px;font-size:13px;opacity:.85"></div>
 </div>

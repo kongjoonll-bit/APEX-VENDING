@@ -888,12 +888,17 @@ def api_cookie_status():
 @app.route('/api/cookies/recheck', methods=['POST'])
 @login_required
 def api_recheck_cookies():
-    """미사용 파일 재고의 쿠키를 즉시 재검사 (봇 이벤트 루프에서 백그라운드 실행)"""
-    if not _bot_online():
-        return jsonify({'success': False, 'message': '봇이 오프라인입니다. 봇이 켜진 뒤 다시 시도해주세요.'}), 503
+    """미사용 파일 재고의 쿠키를 즉시 재검사 (봇 루프가 5초 내 처리)"""
     try:
-        asyncio.run_coroutine_threadsafe(bot.check_all_cookies(), _bot_loop())
-        return jsonify({'success': True, 'message': '쿠키 재검사를 시작했습니다.'})
+        db.set_setting('cookie_recheck_req', '1')
+        loop = _bot_loop()
+        if loop is not None:
+            try:
+                asyncio.run_coroutine_threadsafe(bot.check_all_cookies(), loop)
+            except Exception as e:
+                logger.warning(f"[쿠키검사] 즉시 예약 실패 → 대기열 처리: {e}")
+        return jsonify({'success': True,
+                        'message': '쿠키 재검사를 시작했습니다. (최대 5초 내 시작, 진행 상황은 재고 목록에서 확인)'})
     except Exception as e:
         logger.error(f"Cookie recheck error: {e}")
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -1115,7 +1120,7 @@ def api_purge_keys():
         total, detail = db.purge_dead_keys()
         return jsonify({'success': True,
                         'message': f"삭제 완료: 사용 {detail['used']} · 무효 {detail['invalid']} "
-                                   f"· 만료 {detail['expired']} (총 {total}개)",
+                                   f"(총 {total}개) · 남은 재고 {detail.get('remain', 0)}개",
                         'detail': detail})
     except Exception as e:
         logger.error(f"[PURGE] 실패: {e}")

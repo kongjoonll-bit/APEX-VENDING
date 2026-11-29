@@ -1499,32 +1499,29 @@ def count_reviews_today(user_id):
 
 
 def purge_dead_keys():
-    """만료/사용/무효 쿠키 정리 → (삭제 수, 설명)"""
+    """사용 완료 / 무효 쿠키만 정리 → (삭제 수, 설명)
+
+    ⚠️ '판매보류'(미사용·무효 아님, 쿠키 재검사 대기) 재고는 절대 삭제하지 않는다.
+    """
     conn = get_conn()
     c = conn.cursor()
-    stale_before = f"-{cookie_max_age_minutes()} minutes"
 
+    # 1) 이미 판매(사용)된 재고
     c.execute("SELECT COUNT(*) AS n FROM keys WHERE used=1")
     used = c.fetchone()['n'] or 0
 
+    # 2) 무효 판정된 미사용 재고
     c.execute("SELECT COUNT(*) AS n FROM keys WHERE IFNULL(invalid,0)=1 AND used=0")
     invalid = c.fetchone()['n'] or 0
 
-    c.execute(
-        "SELECT COUNT(*) AS n FROM keys WHERE used=0 AND IFNULL(invalid,0)=0 "
-        "AND IFNULL(file_size,0) > 0 AND (cookie_checked_at IS NULL "
-        "OR cookie_checked_at < datetime('now', ?))", (stale_before,))
-    expired = c.fetchone()['n'] or 0
-
     c.execute("DELETE FROM keys WHERE used=1")
     c.execute("DELETE FROM keys WHERE IFNULL(invalid,0)=1 AND used=0")
-    c.execute(
-        "DELETE FROM keys WHERE used=0 AND IFNULL(invalid,0)=0 "
-        "AND IFNULL(file_size,0) > 0 AND (cookie_checked_at IS NULL "
-        "OR cookie_checked_at < datetime('now', ?))", (stale_before,))
     conn.commit()
+
+    c.execute('SELECT COUNT(*) AS n FROM keys')
+    remain = c.fetchone()['n'] or 0
     conn.close()
-    return used + invalid + expired, {'used': used, 'invalid': invalid, 'expired': expired}
+    return used + invalid, {'used': used, 'invalid': invalid, 'expired': 0, 'remain': remain}
 
 
 def get_user_purchase_totals():

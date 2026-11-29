@@ -827,6 +827,16 @@ class VendingBot(commands.Bot):
                                                  extra_note=item.get('note') or '')
             except Exception as e:
                 logger.error(f"[입고알림] 대기열 루프 오류: {e}")
+
+            # 대시보드에서 요청한 쿠키 재검사 처리
+            try:
+                if (db.get_setting('cookie_recheck_req', '') or '').strip():
+                    db.set_setting('cookie_recheck_req', '')
+                    logger.info("[쿠키검사] 대시보드 요청 → 재검사 시작")
+                    await self.check_all_cookies()
+            except Exception as e:
+                logger.error(f"[쿠키검사] 대시보드 요청 처리 실패: {e}")
+
             await asyncio.sleep(5)
 
     async def refresh_stock_board(self):
