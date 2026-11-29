@@ -69,6 +69,7 @@ DEFAULT_SETTINGS = {
     'stock_request_channel_id': '',          # 재고요청 채널
     'stock_notice_mention_role': 'true',     # 입고알림에 재고핑 역할 멘션
     'review_reward_points': '0',             # 후기 작성 보상 포인트 (0=지급 안 함)
+    'review_reward_daily_limit': '2',        # 1인당 하루 후기 보상 횟수 (0=무제한)
     'join_role_id': '',                      # 서버 입장 시 자동 지급 역할
     # 파트너 카테고리에서 숨기지 않을 채널 (콤마 구분)
     'partner_panel_channel_ids': '1564964569628020907,1574726845860020387',
@@ -1482,6 +1483,59 @@ def get_delivery_file(token):
     if not row or not row['file_data']:
         return None
     return (row['file_name'] or 'file.txt'), bytes(row['file_data'])
+
+
+# ============ 리뷰 보상 / 정리 유틸 ============
+def count_reviews_today(user_id):
+    """오늘(UTC) 후기 보상 지급 횟수"""
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("SELECT COALESCE(COUNT(*),0) AS n FROM transactions "
+              "WHERE user_id=? AND type='review_reward' "
+              "AND date(created_at) = date('now')", (str(user_id),))
+    row = c.fetchone()
+    conn.close()
+    return int(row['n']) if row else 0
+
+
+def purge_dead_keys():
+    """만료/사용/무효 쿠키 정리 → (삭제 수, 설명)"""
+    conn = get_conn()
+    c = conn.cursor()
+    stale_before = f"-{cookie_max_age_minutes()} minutes"
+
+    c.execute("SELECT COUNT(*) AS n FROM keys WHERE used=1")
+    used = c.fetchone()['n'] or 0
+
+    c.execute("SELECT COUNT(*) AS n FROM keys WHERE IFNULL(invalid,0)=1 AND used=0")
+    invalid = c.fetchone()['n'] or 0
+
+    c.execute(
+        "SELECT COUNT(*) AS n FROM keys WHERE used=0 AND IFNULL(invalid,0)=0 "
+        "AND IFNULL(file_size,0) > 0 AND (cookie_checked_at IS NULL "
+        "OR cookie_checked_at < datetime('now', ?))", (stale_before,))
+    expired = c.fetchone()['n'] or 0
+
+    c.execute("DELETE FROM keys WHERE used=1")
+    c.execute("DELETE FROM keys WHERE IFNULL(invalid,0)=1 AND used=0")
+    c.execute(
+        "DELETE FROM keys WHERE used=0 AND IFNULL(invalid,0)=0 "
+        "AND IFNULL(file_size,0) > 0 AND (cookie_checked_at IS NULL "
+        "OR cookie_checked_at < datetime('now', ?))", (stale_before,))
+    conn.commit()
+    conn.close()
+    return used + invalid + expired, {'used': used, 'invalid': invalid, 'expired': expired}
+
+
+def get_user_purchase_totals():
+    """유저별 누적 결제 금액 {user_id: total}"""
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("SELECT user_id, COALESCE(SUM(amount),0) AS total FROM orders "
+              "WHERE status IN ('confirmed','completed') GROUP BY user_id")
+    rows = c.fetchall()
+    conn.close()
+    return {str(r['user_id']): int(r['total']) for r in rows}
 
 
 # ============ ADMINS ============

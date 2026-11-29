@@ -216,6 +216,60 @@ def _fallback_stock_png(product_name, added, total, price):
     return buf.getvalue()
 
 
+def _tier_table_png():
+    """누적등급 혜택표 PNG (실패 시 None)"""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except Exception:
+        return None
+
+    tiers = db.get_tier_config()
+    rows = max(1, len(tiers))
+    W, H = 1000, 210 + 86 * rows
+    img = Image.new('RGB', (W, H), (13, 12, 24))
+    d = ImageDraw.Draw(img)
+    for y in range(H):
+        k = y / max(1, H)
+        d.line([(0, y), (W, y)],
+               fill=(int(24 + 46 * k), int(16 + 18 * k), int(52 + 70 * k)))
+
+    def F(size, bold=False):
+        for n in (('malgunbd.ttf' if bold else 'malgun.ttf'), 'arialbd.ttf', 'arial.ttf',
+                  'NotoSansKR-Bold.ttf', 'NotoSansKR-Regular.ttf',
+                  'NanumGothic.ttf', 'DejaVuSans-Bold.ttf', 'DejaVuSans.ttf'):
+            try:
+                return ImageFont.truetype(n, size)
+            except Exception:
+                continue
+        try:
+            return ImageFont.load_default(size)
+        except Exception:
+            return ImageFont.load_default()
+
+    d.text((44, 44), '누적등급 혜택', font=F(46, True), fill=(246, 246, 252))
+    d.text((44, 106), '등급별 누적 기준과 혜택을 확인하세요!', font=F(22), fill=(172, 176, 194))
+
+    y = 158
+    d.text((74, y), '등급', font=F(22, True), fill=(190, 195, 212))
+    d.text((520, y), '기준 누적금액', font=F(22, True), fill=(190, 195, 212))
+    d.text((864, y), '할인율', font=F(22, True), fill=(190, 195, 212))
+    y += 44
+
+    for t in tiers:
+        d.rounded_rectangle([40, y, W - 40, y + 70], radius=18, fill=(26, 23, 44))
+        d.text((74, y + 20), str(t['name']), font=F(28, True), fill=(255, 255, 255))
+        d.text((520, y + 22), f"{t['amount']:,}", font=F(26), fill=(228, 231, 243))
+        d.text((864, y + 20), f"{t['discount']}%", font=F(28, True), fill=(196, 156, 255))
+        y += 82
+
+    buf = io.BytesIO()
+    try:
+        img.save(buf, format='PNG')
+    except Exception:
+        return None
+    return buf.getvalue()
+
+
 def build_key_attachment(key):
     '''재고(키)에 첨부된 파일을 discord.File 로 변환 (파일 재고가 아니면 None)'''
     if not key:
@@ -1253,16 +1307,33 @@ class VendingBot(commands.Bot):
                 reward = 0
             if reward > 0:
                 try:
+                    per_day = int(str(db.get_setting('review_reward_daily_limit', '2') or '2').strip() or 0)
+                except (TypeError, ValueError):
+                    per_day = 2
+                used_today = db.count_reviews_today(user.id)
+                if per_day > 0 and used_today >= per_day:
+                    cap = discord.Embed(
+                        title="🎁 후기 보상 한도",
+                        description=f"오늘 후기 보상은 **최대 {per_day}회**까지 지급됩니다.\n"
+                                    f"내일(UTC 자정) 이후 다시 받을 수 있어요.",
+                        color=brand_color('warn'))
+                    cap.set_footer(text=brand_tag('REWARD'))
+                    await self.send_dm(user.id, embed=cap)
+                else:
                     new_bal = db.add_balance(
                         str(user.id), user.name, reward, 'review_reward',
                         f'후기 작성 보상 (주문 #{order_id})')
-                    await self.send_dm(
-                        user.id,
-                        f"**후기 작성 보상**\n\n+**{reward:,}P** 지급되었습니다.\n"
-                        f"현재 잔액: **{new_bal:,}P**")
+                    rew = discord.Embed(
+                        title="🎁 후기 작성 보상",
+                        description=f"소중한 후기 감사합니다!\n**+{reward:,}P** 가 지급되었습니다.",
+                        color=brand_color('success'))
+                    rew.add_field(name="현재 잔액", value=f"**{new_bal:,}P**", inline=True)
+                    rew.add_field(name="오늘 보상",
+                                  value=f"{used_today + 1}/{per_day}회" if per_day > 0 else "무제한",
+                                  inline=True)
+                    rew.set_footer(text=brand_tag('REWARD'))
+                    await self.send_dm(user.id, embed=rew)
                     logger.info(f"[후기보상] {user} +{reward}P (주문 #{order_id})")
-                except Exception as e:
-                    logger.warning(f"[후기보상] 지급 실패: {e}")
 
             logger.info(f"Review registered from {user} for order #{order_id} ({rating} stars)")
             return True, "후기가 등록되었습니다!"
@@ -1905,6 +1976,14 @@ class VendingBot(commands.Bot):
                     await self.refresh_stock_panel()
                 except Exception:
                     pass
+
+            # 입고 직후 쿠키 즉시 검사 (입고 N / 사용가능 N 맞추기)
+            try:
+                if not self._is_rate_limited():
+                    self.loop.create_task(self.check_all_cookies())
+                    logger.info("[쿠키검사] 입고 직후 즉시 검사 예약")
+            except Exception as e:
+                logger.warning(f"[쿠키검사] 예약 실패: {e}")
 
             # 실시간 재고 보드 즉시 갱신 (입고 직후)
             try:
@@ -4178,6 +4257,36 @@ class VendingCommands(commands.Cog):
         
         # 입고 채널에 공지 전송
         await self.bot.send_stock_notice(product, count)
+
+    @app_commands.command(name="등급혜택", description="누적 구매 등급별 혜택표를 확인합니다")
+    async def tier_benefits(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        tiers = db.get_tier_config()
+        emb = discord.Embed(title="누적등급 혜택",
+                            description="등급별 누적 기준과 혜택을 확인하세요!",
+                            color=brand_color('main'))
+        for t in tiers:
+            emb.add_field(name=str(t['name']),
+                          value=f"기준 **{t['amount']:,}원** · 할인 **{t['discount']}%**",
+                          inline=True)
+        try:
+            my = db.get_user_tier(interaction.user.id)
+            if my:
+                emb.add_field(name="내 등급",
+                              value=f"**{my['name']}** · {my['discount']}% 할인 "
+                                    f"(누적 {my['total']:,}원)",
+                              inline=False)
+        except Exception:
+            pass
+        emb.set_footer(text=brand_tag('TIER'))
+
+        png = _tier_table_png()
+        if png:
+            emb.set_image(url='attachment://tiers.png')
+            await interaction.followup.send(
+                embed=emb, file=discord.File(io.BytesIO(png), filename='tiers.png'))
+        else:
+            await interaction.followup.send(embed=emb)
 
     @app_commands.command(name="재고알림패널", description="[관리자] 재고 알림(재고핑) 구독 패널을 게시합니다")
     async def stock_ping_panel(self, interaction: discord.Interaction):

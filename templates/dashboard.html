@@ -1019,12 +1019,14 @@
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <button class="btn btn-primary" type="button" onclick="apexSys('backup',this)">지금 백업</button>
     <button class="btn btn-secondary" type="button" onclick="apexSys('board',this)">재고 보드 갱신</button>
+    <button class="btn btn-danger" type="button" onclick="apexSys('purge',this)">만료·사용 쿠키 일괄삭제</button>
   </div>
   <div id="apex-sys-msg" style="margin-top:8px;font-size:13px;opacity:.85"></div>
 </div>
 <script>
 async function apexSys(kind, btn){
   var url = (kind === 'backup') ? '/api/db/backup'
+          : (kind === 'purge') ? '/api/keys/purge'
           : (kind === 'stocktest') ? '/api/stock-notice/test'
           : '/api/stock-board/refresh';
   var box = document.getElementById('apex-sys-msg');

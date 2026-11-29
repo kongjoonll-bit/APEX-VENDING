@@ -1098,9 +1098,28 @@ def api_remove_admin(user_id):
 @login_required
 def api_get_users():
     users = db.get_users()
+    totals = db.get_user_purchase_totals()
     for u in users:
         u['transactions'] = db.get_user_transactions(u['user_id'], limit=5)
+        u['total_purchase'] = totals.get(str(u['user_id']), 0)
+        u['purchase_count'] = db.get_purchase_count(u['user_id'])
+    users.sort(key=lambda x: x.get('total_purchase', 0), reverse=True)
     return jsonify(users)
+
+
+@app.route('/api/keys/purge', methods=['POST'])
+@login_required
+def api_purge_keys():
+    """만료·사용·무효 쿠키 일괄 삭제"""
+    try:
+        total, detail = db.purge_dead_keys()
+        return jsonify({'success': True,
+                        'message': f"삭제 완료: 사용 {detail['used']} · 무효 {detail['invalid']} "
+                                   f"· 만료 {detail['expired']} (총 {total}개)",
+                        'detail': detail})
+    except Exception as e:
+        logger.error(f"[PURGE] 실패: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/users/<user_id>/points', methods=['POST'])
 @login_required
