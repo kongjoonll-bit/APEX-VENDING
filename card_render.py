@@ -422,6 +422,43 @@ def purchase_spec(brand, product, category, amount, buyer,
     }
 
 
+def charge_spec(brand, depositor, amount, balance, username="", charge_id="", at=None):
+    """자동 충전 완료 카드 스펙 (입금자명 / 입금 금액 / 충전 후 잔액)"""
+    try:
+        amount = int(amount or 0)
+    except Exception:
+        amount = 0
+    try:
+        balance = int(balance or 0)
+    except Exception:
+        balance = 0
+    rows = [
+        ("입금자명", str(depositor or "-")),
+        ("입금 금액", won(amount)),
+        ("충전 후 잔액", f"{balance:,}P"),
+        ("충전 방식", "자동 충전 · 계좌 입금"),
+    ]
+    footer_left = "APEX VENDING · 자동 충전"
+    if charge_id:
+        footer_left = f"APEX VENDING · 충전 #{charge_id}"
+    return {
+        "brand": brand,
+        "status": "충전 완료",
+        "title": "충전 완료",
+        "subtitle": "입금이 확인되어 포인트가 충전되었습니다",
+        "accent": "#3AD6A5",
+        "hero": {
+            "label": "충전 금액",
+            "value": f"+{amount:,}P",
+            "right_title": str(username or "회원"),
+            "right_sub": f"현재 잔액 {balance:,}P",
+        },
+        "rows": rows,
+        "footer_left": footer_left,
+        "footer_right": at or now_text(),
+    }
+
+
 def review_spec(brand, user, product, category, stars, ticket_no, text, at=None):
     """고객 후기 카드 스펙"""
     try:

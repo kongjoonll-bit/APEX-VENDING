@@ -426,6 +426,153 @@ def send_dm_safe(user_id, embed=None, content=None):
         logger.error(f"[DISCORD] DM 전송 오류 (유저 ID: {user_id}): {e}")
         return False
 
+def _discord_headers(json_body=True):
+    token = (os.getenv('DISCORD_TOKEN') or os.getenv('BOT_TOKEN') or '').strip()
+    h = {'Authorization': f'Bot {token}'}
+    if json_body:
+        h['Content-Type'] = 'application/json'
+    return h
+
+
+def send_dm_with_file(user_id, png_bytes, content=None, embed_dict=None, filename='charge.png'):
+    """이벤트 루프 없이 Discord REST로 파일 DM 전송 (웹훅 스레드에서도 동작)"""
+    try:
+        import json as _json
+        dm = requests.post('https://discord.com/api/v10/users/@me/channels',
+                           headers=_discord_headers(), json={'recipient_id': str(user_id)}, timeout=15)
+        if dm.status_code not in (200, 201):
+            logger.warning(f"[DM] 채널 생성 실패 {dm.status_code}: {dm.text[:160]}")
+            return False
+        cid = dm.json().get('id')
+        if not cid:
+            return False
+        payload = {'content': content or '',
+                   'attachments': [{'id': 0, 'filename': filename}]}
+        if embed_dict:
+            payload['embeds'] = [embed_dict]
+        r = requests.post(
+            f'https://discord.com/api/v10/channels/{cid}/messages',
+            headers=_discord_headers(json_body=False),
+            data={'payload_json': _json.dumps(payload, ensure_ascii=False)},
+            files={'files[0]': (filename, png_bytes, 'image/png')},
+            timeout=30)
+        if r.status_code in (200, 201):
+            return True
+        logger.warning(f"[DM] 파일 전송 실패 {r.status_code}: {r.text[:200]}")
+        return False
+    except Exception as e:
+        logger.error(f"[DM] 파일 전송 오류 (유저 {user_id}): {e}")
+        return False
+
+
+def _charge_card_png_fallback(amount, depositor, balance, username, when=None, topup_id=None):
+    """card_render 사용 불가 시 대체 이미지 (간단 렌더)"""
+    try:
+        from PIL import Image, ImageDraw
+        try:
+            font = bot._font
+        except Exception:
+            from PIL import ImageFont
+            def font(size, bold=False):
+                try:
+                    return ImageFont.load_default(size)
+                except Exception:
+                    return ImageFont.load_default()
+
+        W, H = 1000, 620
+        BG, CARD, MINT = (15, 17, 21), (23, 26, 32), (46, 204, 145)
+        WHITE, GRAY, LINE = (245, 247, 250), (156, 165, 180), (38, 42, 50)
+
+        img = Image.new('RGB', (W, H), BG)
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([24, 20, W - 24, H - 20], radius=28, fill=CARD)
+        d.rounded_rectangle([24, 20, 34, H - 20], radius=6, fill=MINT)
+
+        d.rounded_rectangle([62, 56, 108, 102], radius=12, outline=MINT, width=2)
+        d.text((74, 66), "A", font=font(30, True), fill=MINT)
+        d.text((124, 68), "APEX VENDING", font=font(28, True), fill=WHITE)
+        d.text((124, 104), "POINT CHARGE RECEIPT", font=font(16), fill=GRAY)
+        d.rounded_rectangle([W - 268, 56, W - 62, 104], radius=18, fill=(26, 46, 38))
+        d.text((W - 242, 68), "결제 완료", font=font(24, True), fill=MINT)
+
+        d.text((62, 150), "충전 완료", font=font(62, True), fill=WHITE)
+        d.text((64, 234), "입금이 확인되어 포인트가 자동 충전되었습니다", font=font(24), fill=GRAY)
+
+        d.rounded_rectangle([52, 296, W - 52, 442], radius=22, fill=(19, 22, 27))
+        d.text((88, 316), "충전 금액", font=font(22), fill=GRAY)
+        d.text((88, 348), f"{int(amount):,}P", font=font(74, True), fill=MINT)
+        d.text((W - 92 - int(d.textlength("입금 확인", font=font(22))), 320), "입금 확인", font=font(22), fill=GRAY)
+        d.text((W - 92 - int(d.textlength(f"+{int(amount):,}", font=font(38, True))), 366),
+               f"+{int(amount):,}", font=font(38, True), fill=WHITE)
+
+        rows = [("입금자명", str(depositor or '-')), ("입금 금액", f"{int(amount):,}원")]
+        y = 462
+        for label, value in rows:
+            d.text((62, y), label, font=font(20), fill=GRAY)
+            d.text((W - 62 - int(d.textlength(value, font=font(24, True))), y - 4),
+                   value, font=font(24, True), fill=WHITE)
+            y += 40
+        d.line([62, y + 4, W - 62, y + 4], fill=LINE, width=1)
+        y += 22
+        rows = [("충전 후 잔액", f"{int(balance):,}P"), ("충전 방식", "자동 충전 · 계좌 입금")]
+        for label, value in rows:
+            d.text((62, y), label, font=font(20), fill=GRAY)
+            d.text((W - 62 - int(d.textlength(value, font=font(24, True))), y - 4),
+                   value, font=font(24, True), fill=WHITE)
+            y += 38
+
+        stamp = (when or datetime.now()).strftime('%Y.%m.%d %H:%M')
+        d.text((62, H - 62), f"{stamp}  ·  {username or '회원'}", font=font(18), fill=GRAY)
+        tid = f"#{topup_id}" if topup_id else ""
+        d.text((W - 62 - int(d.textlength(tid, font=font(18))), H - 62), tid, font=font(18), fill=GRAY)
+
+        buf = io.BytesIO()
+        img.save(buf, format='PNG', optimize=True)
+        return buf.getvalue()
+    except Exception as e:
+        logger.warning(f"[충전카드] 이미지 생성 실패: {e}")
+        return None
+
+
+def _charge_card_png(amount, depositor, balance, username, when=None, topup_id=None):
+    """자동 충전 완료 카드 → PNG bytes (구매/재고 카드와 동일한 Apex 디자인)"""
+    try:
+        import card_render as _cards
+        spec = _cards.charge_spec(
+            "APEX VENDING", depositor, amount, balance,
+            username=username, charge_id=topup_id,
+            at=when.strftime('%Y. %m. %d. %H:%M') if when else None)
+        png = _cards.render_card(spec)
+        if png:
+            return png
+        logger.warning("[충전카드] card_render 사용 불가 → 기본 렌더러로 대체")
+    except Exception as e:
+        logger.warning(f"[충전카드] card_render 실패: {e}")
+    return _charge_card_png_fallback(amount, depositor, balance, username, when, topup_id)
+
+
+def notify_charge_complete(user_id, username, amount, depositor, balance, topup_id=None):
+    """자동충전 완료 DM: 이미지 카드 + 임베드 (이벤트 루프 불필요)"""
+    embed = discord.Embed(
+        title="충전이 완료되었습니다",
+        description=(f"입금이 확인되어 **{int(amount):,}원**이 충전되었습니다.\n"
+                     f"현재 잔액은 **{int(balance):,}P** 입니다."),
+        color=brand_color('success'))
+    embed.add_field(name="입금자명", value=str(depositor or '-'), inline=True)
+    embed.add_field(name="입금 금액", value=f"{int(amount):,}원", inline=True)
+    embed.add_field(name="충전 후 잔액", value=f"{int(balance):,}P", inline=True)
+    embed.set_footer(text=brand_tag('CHARGE'))
+
+    png = _charge_card_png(amount, depositor, balance, username, topup_id=topup_id)
+    ok = False
+    if png:
+        ok = send_dm_with_file(user_id, png, embed_dict=embed.to_dict(), filename='charge-complete.png')
+    if not ok:
+        ok = send_dm_safe(user_id, embed=embed)
+    logger.info(f"[충전DM] user={user_id} amount={int(amount):,} image={bool(png)} sent={ok}")
+    return ok
+
+
 # ============ DEPOSIT HANDLER ============
 def handle_deposit(amount, text, depositor=None):
     """Handle detected deposit - auto point award when amount AND depositor name match"""
@@ -502,17 +649,12 @@ def handle_deposit(amount, text, depositor=None):
         # Complete charge request
         db.complete_charge_request(charge['id'])
         
-        # Notify user via DM with auto charge confirmation
-        embed = discord.Embed(
-            title="포인트 충전 완료!",
-            description=f"{amount:,}포인트가 충전되었습니다!",
-            color=brand_color('success')
-        )
-        embed.add_field(name="입금자명", value=charge['depositor_name'], inline=True)
-        embed.add_field(name="충전 금액", value=f"{amount:,}포인트", inline=True)
-        embed.add_field(name="현재 잔액", value=f"{new_balance:,}포인트", inline=True)
-        embed.set_footer(text="APEX VENDING")
-        send_dm_safe(charge['user_id'], embed=embed)
+        # 충전 완료 DM (이미지 카드)
+        try:
+            notify_charge_complete(charge['user_id'], charge['username'], amount,
+                                   charge['depositor_name'], new_balance, topup_id=charge['id'])
+        except Exception as _de:
+            logger.error(f"[충전DM] 실패: {_de}")
         
         # (입금 로그는 _record_webhook_log가 디코 deposit_log_channel_id로 자동 미러링)
         
