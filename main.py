@@ -1278,7 +1278,7 @@ def api_get_users():
         try:
             _tier = db.get_user_tier(u['user_id']) or {}
             u['tier_name'] = _tier.get('name', '') or ''
-            u['tier_rate'] = _tier.get('discount_rate', 0) or 0
+            u['tier_rate'] = _tier.get('discount', _tier.get('discount_rate', 0)) or 0
         except Exception:
             u['tier_name'] = ''
             u['tier_rate'] = 0
