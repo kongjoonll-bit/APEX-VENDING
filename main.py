@@ -434,7 +434,12 @@ def _discord_headers(json_body=True):
             token = v
             break
     if not token:
-        logger.warning("[DM] 디스코드 토큰을 찾지 못했습니다 (DISCORD_TOKEN/BOT_TOKEN)")
+        try:
+            token = str(db.get_setting('discord_token', '') or '').strip()
+        except Exception:
+            token = ''
+    if not token:
+        logger.warning("[DM] 디스코드 토큰을 찾지 못했습니다 (DISCORD_TOKEN/BOT_TOKEN/db 설정)")
     h = {'Authorization': f'Bot {token}'}
     if json_body:
         h['Content-Type'] = 'application/json'
