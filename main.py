@@ -427,7 +427,14 @@ def send_dm_safe(user_id, embed=None, content=None):
         return False
 
 def _discord_headers(json_body=True):
-    token = (os.getenv('DISCORD_TOKEN') or os.getenv('BOT_TOKEN') or '').strip()
+    token = ''
+    for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN', 'TOKEN'):
+        v = (os.getenv(k) or '').strip()
+        if v:
+            token = v
+            break
+    if not token:
+        logger.warning("[DM] 디스코드 토큰을 찾지 못했습니다 (DISCORD_TOKEN/BOT_TOKEN)")
     h = {'Authorization': f'Bot {token}'}
     if json_body:
         h['Content-Type'] = 'application/json'
@@ -445,6 +452,14 @@ def send_dm_with_file(user_id, png_bytes, content=None, embed_dict=None, filenam
             return False
         cid = dm.json().get('id')
         if not cid:
+            return False
+        if png_bytes is None:
+            r = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                              headers=_discord_headers(),
+                              json={'content': content or ''}, timeout=20)
+            if r.status_code in (200, 201):
+                return True
+            logger.warning(f"[DM] 텍스트 전송 실패 {r.status_code}: {r.text[:200]}")
             return False
         payload = {'content': content or '',
                    'attachments': [{'id': 0, 'filename': filename}]}
@@ -553,22 +568,27 @@ def _charge_card_png(amount, depositor, balance, username, when=None, topup_id=N
 
 def notify_charge_complete(user_id, username, amount, depositor, balance, topup_id=None):
     """자동충전 완료 DM: 이미지 카드 + 임베드 (이벤트 루프 불필요)"""
-    embed = discord.Embed(
-        title="충전이 완료되었습니다",
-        description=(f"입금이 확인되어 **{int(amount):,}원**이 충전되었습니다.\n"
-                     f"현재 잔액은 **{int(balance):,}P** 입니다."),
-        color=brand_color('success'))
-    embed.add_field(name="입금자명", value=str(depositor or '-'), inline=True)
-    embed.add_field(name="입금 금액", value=f"{int(amount):,}원", inline=True)
-    embed.add_field(name="충전 후 잔액", value=f"{int(balance):,}P", inline=True)
-    embed.set_footer(text=brand_tag('CHARGE'))
+    embed = {
+        'title': '충전이 완료되었습니다',
+        'description': (f"입금이 확인되어 **{int(amount):,}원**이 충전되었습니다.\n"
+                        f"현재 잔액은 **{int(balance):,}P** 입니다."),
+        'color': brand_color('success'),
+        'fields': [
+            {'name': '입금자명', 'value': str(depositor or '-'), 'inline': True},
+            {'name': '입금 금액', 'value': f"{int(amount):,}원", 'inline': True},
+            {'name': '충전 후 잔액', 'value': f"{int(balance):,}P", 'inline': True},
+        ],
+        'footer': {'text': 'APEX VENDING · 충전'},
+    }
 
     png = _charge_card_png(amount, depositor, balance, username, topup_id=topup_id)
     ok = False
     if png:
-        ok = send_dm_with_file(user_id, png, embed_dict=embed.to_dict(), filename='charge-complete.png')
+        ok = send_dm_with_file(user_id, png, embed_dict=embed, filename='charge-complete.png')
     if not ok:
-        ok = send_dm_safe(user_id, embed=embed)
+        ok = send_dm_with_file(user_id, None, content=
+                               f"**충전 완료** · 입금자명 {depositor or '-'} · "
+                               f"{int(amount):,}원 → 현재 {int(balance):,}P")
     logger.info(f"[충전DM] user={user_id} amount={int(amount):,} image={bool(png)} sent={ok}")
     return ok
 
