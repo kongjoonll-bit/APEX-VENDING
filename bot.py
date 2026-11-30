@@ -1642,6 +1642,8 @@ class VendingBot(commands.Bot):
                 color=brand_color('main'))
             if reward > 0:
                 embed.description += f"\n\n💰 **후기를 남기면 {reward:,}P 지급**"
+            embed.description += ("\n\n📝 **공백 제외 15자 이상**, 느낀 점을 성의 있게 적어주세요.\n"
+                                  "띄어쓰기·같은 말 반복 후기는 등록되지 않습니다.")
             embed.add_field(name="주문", value=f"#{order_id}", inline=True)
             embed.set_footer(text=brand_tag('REVIEW · 리뷰 채널에 자동 등록'))
 
@@ -3130,6 +3132,7 @@ class ReviewRequestPanel(ui.LayoutView):
             children.append(ui.TextDisplay(f"## 💰 후기를 남기면 **{reward:,}P** 지급"))
         else:
             children.append(ui.TextDisplay("후기를 남겨주시면 큰 도움이 됩니다."))
+        children.append(ui.TextDisplay("-# 공백 제외 15자 이상 · 느낀 점을 성의 있게 적어주세요"))
         children.append(ui.TextDisplay(f"주문 `#{order_id}`\n-# 리뷰 채널에 자동 등록됩니다."))
         children.append(ui.ActionRow(ReviewButton(order_id, product_name)))
         self.add_item(ui.Container(*children, accent_color=brand_color('main')))
@@ -3279,8 +3282,26 @@ class ReviewModal(discord.ui.Modal):
             return
         
         content = self.content.value.strip()
-        if len(content) < 2:
-            await interaction.response.send_message("후기가 너무 짧습니다! 조금 더 길게 작성해주세요.", ephemeral=True)
+        # 띄어쓰기/줄바꿈 제거 후 '실질 글자수'로 검사 (공백 도배 방지)
+        _compact = ''.join(content.split())
+        if len(_compact) < 15:
+            await interaction.response.send_message(
+                "후기가 너무 짧거나 성의가 부족합니다.\n\n"
+                "**· 공백 제외 15자 이상** 작성해주세요.\n"
+                "**· 띄어쓰기만 반복하는 후기는 등록되지 않습니다.**\n\n"
+                "예) “쿠키 적용이 빨랐고 3일 동안 문제없이 사용했습니다. 재구매 의사 있어요.”",
+                ephemeral=True)
+            return
+        # 같은 글자/단어 반복 도배 차단
+        if len(set(_compact)) <= 3:
+            await interaction.response.send_message(
+                "같은 글자만 반복한 후기는 등록할 수 없습니다.\n"
+                "사용 경험·장점·아쉬운 점을 구체적으로 적어주세요.", ephemeral=True)
+            return
+        if _compact.count(_compact[:6]) >= 3:
+            await interaction.response.send_message(
+                "동일한 문장을 반복한 후기는 등록할 수 없습니다.\n"
+                "성의 있는 후기를 남겨주세요.", ephemeral=True)
             return
         
         # 리뷰 채널에 게시
@@ -3716,10 +3737,14 @@ class ConfirmBuyButton(discord.ui.Button):
             except Exception as e:
                 logger.error(f"Purchase log channel error: {e}")
         
-        # 구매 완료 후 역할 자동 지급
+        # 구매 완료 후 역할 자동 지급 (구매 역할 + 등급 역할)
         try:
             if interaction.guild:
                 await interaction.client.grant_purchase_role(interaction.user, self.product['name'])
+                try:
+                    await interaction.client.apply_tier_role(interaction.user.id)
+                except Exception as _te:
+                    logger.warning(f"[등급역할] 지급 실패: {_te}")
         except Exception as e:
             logger.error(f"Purchase role grant error: {e}")
         
