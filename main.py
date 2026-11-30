@@ -1275,6 +1275,13 @@ def api_get_users():
         u['transactions'] = db.get_user_transactions(u['user_id'], limit=5)
         u['total_purchase'] = totals.get(str(u['user_id']), 0)
         u['purchase_count'] = db.get_purchase_count(u['user_id'])
+        try:
+            _tier = db.get_user_tier(u['user_id']) or {}
+            u['tier_name'] = _tier.get('name', '') or ''
+            u['tier_rate'] = _tier.get('discount_rate', 0) or 0
+        except Exception:
+            u['tier_name'] = ''
+            u['tier_rate'] = 0
     users.sort(key=lambda x: x.get('total_purchase', 0), reverse=True)
     return jsonify(users)
 

@@ -502,6 +502,10 @@ async function loadUsers() {
         '<td><span class="key-value">' + esc(u.user_id) + '</span></td>' +
         '<td>' + esc(u.username) + '</td>' +
         '<td><b>' + fmt(u.balance) + ' P</b></td>' +
+        '<td><b>' + fmt(u.total_purchase || 0) + ' 원</b><br><span style="font-size:11px;color:#8b96a8;">' +
+          fmt(u.purchase_count || 0) + '건' +
+          (u.tier_name ? ' · ' + esc(u.tier_name) + (u.tier_rate ? ' ' + u.tier_rate + '%' : '') : '') +
+          '</span></td>' +
         '<td>' + kst(u.created_at) + '</td>' +
         '<td>' +
         '<button class="btn btn-success btn-sm" data-action="add" data-uid="' + esc(u.user_id) +
@@ -510,7 +514,7 @@ async function loadUsers() {
         '" data-uname="' + esc(u.username) + '">차감</button>' +
         '</td></tr>';
     }).join('');
-    box.innerHTML = '<table><thead><tr><th>유저 ID</th><th>이름</th><th>보유 포인트</th><th>가입일</th><th>작업</th></tr></thead>' +
+    box.innerHTML = '<table><thead><tr><th>유저 ID</th><th>이름</th><th>보유 포인트</th><th>누적 구매</th><th>가입일</th><th>작업</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table>';
 
     box.querySelectorAll('button[data-action]').forEach((btn) => {
