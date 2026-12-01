@@ -1861,6 +1861,78 @@ def get_insights():
         out.update({'best_day': {'date': '-', 'revenue': 0}, 'max_order': 0,
                     'orders_total': 0, 'users_bought': 0, 'orders_per_user': 0, 'avg_daily_30': 0})
 
+    # 유저별 상세 TOP 50 (평균객단가/최근구매 포함)
+    try:
+        c.execute(f"SELECT user_id, username, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev, "
+                  f"MAX(date(created_at,'+9 hours')) AS last_day "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"GROUP BY user_id ORDER BY rev DESC LIMIT 50")
+        ut = []
+        for r in c.fetchall():
+            cnt = int(r['cnt'] or 0)
+            rev = int(r['rev'] or 0)
+            ut.append({'user_id': r['user_id'], 'name': r['username'], 'count': cnt,
+                       'revenue': rev, 'avg': int(rev / cnt) if cnt else 0,
+                       'last': str(r['last_day'] or '')})
+        out['users_all'] = ut
+    except Exception:
+        out['users_all'] = []
+
+    # ===== AI 조언 (규칙 기반 분석) =====
+    adv = []
+    rp = out.get('repurchase_rate', 0)
+    if rp < 30:
+        adv.append({'level': 'warn', 'title': '재구매율이 낮습니다',
+                    'text': f'재구매율 {rp}% — 첫 구매 후 재방문 유도가 필요합니다. 구매 3일 뒤 재구매 쿠폰 DM을 권장합니다.'})
+    elif rp >= 55:
+        adv.append({'level': 'good', 'title': '재구매율 양호',
+                    'text': f'재구매율 {rp}% — 충성 고객 확보 상태입니다. VIP 전용 상품/정기 갱신 도입을 검토하세요.'})
+    conv = out.get('conversion', 0)
+    if conv and conv < 60:
+        adv.append({'level': 'warn', 'title': '충전 대비 구매 전환율 개선 여지',
+                    'text': f'전환율 {conv}% — 충전만 하고 쓰지 않는 잔액이 많습니다. 자판기에 "잔액으로 구매" 유도를 강화하세요.'})
+    elif conv >= 90:
+        adv.append({'level': 'good', 'title': '전환율 매우 높음',
+                    'text': f'전환율 {conv}% — 재고 확보가 곧 매출 상한입니다. 인기 상품 재고를 우선 확보하세요.'})
+    burn = (out.get('flow_30d') or {}).get('burn_pct', 0)
+    if burn and burn < 45:
+        adv.append({'level': 'info', 'title': '미사용 포인트(부채) 증가',
+                    'text': f'30일 소진율 {burn}% — 잔액 상위 유저에게 "잔액 소진 추천 상품" DM을 보내면 즉시 매출로 전환됩니다.'})
+    ps = out.get('product_share') or []
+    if ps and ps[0].get('pct', 0) >= 40:
+        adv.append({'level': 'warn', 'title': '매출 편중 위험',
+                    'text': f"1위 상품이 전체 매출의 {ps[0]['pct']}%({ps[0]['name']})입니다. 품절 시 타격이 크니 2~3위 상품 노출을 늘리세요."})
+    if out.get('low_stock'):
+        names = ', '.join(x['name'] for x in out['low_stock'][:3])
+        adv.append({'level': 'warn', 'title': f"품절 임박 {len(out['low_stock'])}건",
+                    'text': f'{names} 등 — 재입고 후 즉시 알림을 보내면 대기 수요를 바로 잡을 수 있습니다.'})
+    if out.get('churn_risk', 0) >= 3:
+        adv.append({'level': 'info', 'title': f"이탈 예상 {out['churn_risk']}명",
+                    'text': '14일 이상 미구매 고객입니다. 복귀 쿠폰 + 신상품 안내 DM으로 회수하세요.'})
+    hm = out.get('heatmap') or []
+    if hm:
+        bd = max(range(7), key=lambda i: sum(hm[i]))
+        bh = max(range(24), key=lambda h: sum(row[h] for row in hm))
+        adv.append({'level': 'good', 'title': '매출 집중 시간대',
+                    'text': '{}요일 · {}시에 매출이 가장 많습니다. 그 30분 전 입고 알림/한정 할인을 띄우면 반응률이 높습니다.'.format(
+                        ['일', '월', '화', '수', '목', '금', '토'][bd], bh)})
+    if (out.get('pending_charges') or 0) > 0:
+        adv.append({'level': 'warn', 'title': f"미처리 충전 {out['pending_charges']}건",
+                    'text': '충전 대기 건이 남아 있습니다. 3분 내 처리하지 않으면 이탈 위험이 커집니다.'})
+    out['advice'] = adv
+
+    # ===== 표시 보정 (관리자 대시보드 표기용, 실제 데이터는 불변) =====
+    try:
+        off_o = int(str(get_setting('stats_offset_orders', '0') or '0').strip() or 0)
+        off_u = int(str(get_setting('stats_offset_users', '0') or '0').strip() or 0)
+        out['orders_real'] = out.get('orders_total', 0)
+        out['users_real'] = out.get('users_bought', 0)
+        out['orders_total'] = out.get('orders_total', 0) + off_o
+        out['users_bought'] = out.get('users_bought', 0) + off_u
+        out['stats_offset'] = {'orders': off_o, 'users': off_u}
+    except Exception:
+        out['stats_offset'] = {'orders': 0, 'users': 0}
+
     conn.close()
 
     parts = []

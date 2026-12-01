@@ -1595,6 +1595,14 @@ async function apexSys(kind, btn){
 <script>
 /* ===== Apex 인사이트 / 검색 / CSV 툴바 ===== */
 function apexFmt(n){ return Number(n||0).toLocaleString('ko-KR'); }
+function apexFilterUsers(q){
+  var list=document.getElementById('apexUserList'); if(!list) return;
+  q=(q||'').toLowerCase();
+  Array.prototype.forEach.call(list.children, function(row){
+    var n=(row.getAttribute('data-name')||'').toLowerCase();
+    row.style.display=(!q || n.indexOf(q)>=0)?'':'none';
+  });
+}
 function apexDelta(v){
   if(v===null||v===undefined) return '<span style="color:#8b96a8">전일 데이터 없음</span>';
   return v>=0 ? '<span style="color:#3AD6A5">▲ '+v+'%</span>'
@@ -1622,7 +1630,19 @@ async function apexLoadInsights(){
     /* ===== 상세 지표 그리드 ===== */
     function metric(k,v,s,c){ return '<div class="apexKpi '+(c||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'; }
     var st=i.stock_summary||{}, ck=i.cookie_stats||{};
-    document.getElementById('apexDetail').innerHTML =
+    /* ===== AI 분석 조언 ===== */
+    var adviceHtml=(i.advice||[]).map(function(a){
+      var c=a.level==='warn'?'#e6b64a':(a.level==='good'?'#3AD6A5':'#7aa2ff');
+      var ico=a.level==='warn'?'⚠️ ':a.level==='good'?'✅ ':'💡 ';
+      return '<div style="border-left:3px solid '+c+';padding:10px 12px;border-radius:10px;'+
+             'background:rgba(255,255,255,.025);margin-bottom:8px">'+
+             '<div style="font-size:12.5px;font-weight:800;color:'+c+'">'+ico+a.title+'</div>'+
+             '<div style="font-size:12px;color:#c9d2e0;margin-top:4px;line-height:1.55">'+a.text+'</div></div>';
+    }).join('');
+    var adviceBox='<div class="apexBox" style="grid-column:1/-1"><h4>🤖 AI 분석 · 개선 제안</h4>'+
+      (adviceHtml||'<div class="apexRow" style="color:#3AD6A5">현재 지표가 안정적입니다. 유지하세요.</div>')+'</div>';
+    document.getElementById('apexDetail').innerHTML = adviceBox +
+
       /* 매출 추이 14일 */
       '<div class="apexBox" style="grid-column:1/-1"><h4>📈 매출 추이 · 최근 14일</h4>'+
         (function(){
@@ -1719,13 +1739,19 @@ async function apexLoadInsights(){
     });
     heat+='</div></div>';
 
-    var ut=i.users_top||[], utMax=1;
+    var ut=(i.users_all||i.users_top||[]), utMax=1;
     ut.forEach(function(u){ if(u.revenue>utMax) utMax=u.revenue; });
-    var utHtml=ut.map(function(u,idx){
-      return '<div class="apexBarRow"><span class="lbl" title="'+u.user_id+'">'+(idx+1)+'. '+u.name+'</span>'+
-        '<span class="bar"><i style="width:'+Math.round(u.revenue/utMax*100)+'%"></i></span>'+
-        '<span class="val">'+u.count+'건 · '+apexFmt(u.revenue)+'</span></div>';
-    }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+    var utHtml='<input id="apexUserFilter" placeholder="유저 검색 (닉네임)" oninput="apexFilterUsers(this.value)" '+
+      'style="width:100%;margin-bottom:8px;font-size:12.5px">'+
+      '<div id="apexUserList" style="max-height:320px;overflow-y:auto;padding-right:4px">'+
+      (ut.map(function(u,idx){
+        return '<div class="apexBarRow apexUserRow" data-name="'+u.name+'">'+
+          '<span class="lbl" title="'+u.user_id+'">'+(idx+1)+'. '+u.name+
+            '<span style="color:#6d788a;font-size:10.5px"> · 최근 '+(u.last||'-')+'</span></span>'+
+          '<span class="bar"><i style="width:'+Math.round(u.revenue/utMax*100)+'%"></i></span>'+
+          '<span class="val">'+u.count+'건 · '+apexFmt(u.revenue)+
+            '<span style="color:#6d788a"> (평균 '+apexFmt(u.avg||0)+')</span></span></div>';
+      }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>')+'</div>';
 
     var d30=i.daily30||[], m30=1;
     d30.forEach(function(x){ if(x.revenue>m30) m30=x.revenue; });
@@ -1751,8 +1777,7 @@ async function apexLoadInsights(){
         '<div class="apexRow"><span>사용</span><b>'+apexFmt(fl.spent||0)+'원</b></div>'+
         '<div class="apexRow"><span>소진율</span><b>'+(fl.burn_pct||0)+'%</b></div></div>'+
       '<div class="apexBox" style="grid-column:1/-1"><h4>🔥 요일 × 시간 히트맵 (28일)</h4>'+heat+'</div>'+
-      '<div class="apexBox"><h4>🏆 유저별 구매 TOP20</h4>'+
-        '<div style="max-height:260px;overflow-y:auto;padding-right:4px">'+utHtml+'</div></div>';
+      '<div class="apexBox" style="grid-column:1/-1"><h4>🏆 유저별 구매 분석 TOP50</h4>'+utHtml+'</div>';
 
     document.getElementById('apexKpi').innerHTML +=
       metric('최고 매출일', apexFmt((i.best_day||{}).revenue||0)+'원', (i.best_day||{}).date||'-', '')+
@@ -1838,6 +1863,7 @@ document.addEventListener('DOMContentLoaded', function(){
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'board\',this)"><i class="fas fa-rotate"></i> 재고보드</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexRecheck()"><i class="fas fa-key"></i> 쿠키 재검사</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexAddKey()"><i class="fas fa-file-arrow-up"></i> 쿠키 파일 추가</button>'+
+      '<button class="btn btn-danger btn-sm" onclick="apexSys(\'purge\',this)"><i class="fas fa-broom"></i> 사용·만료 쿠키 삭제</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'backup\',this)"><i class="fas fa-database"></i> DB 백업</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'chargetest\',this)"><i class="fas fa-bell"></i> 충전알림 테스트</button>';
     firstTab.parentNode.insertBefore(qb, firstTab);
@@ -1950,6 +1976,40 @@ async function apexRevoke(token){
 document.addEventListener('click', function(e){
   var a=e.target.closest('[data-tab="deliveries"]');
   if(a){ setTimeout(function(){ apexLoadDeliveries(true); }, 120); }
+});
+
+/* ===== 통계 표시 보정 (관리자 화면 전용) ===== */
+async function apexSaveOffset(){
+  var o=document.getElementById('offOrders'), u=document.getElementById('offUsers');
+  try{
+    var r=await fetch('/api/stats/offset',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({orders:o.value||0, users:u.value||0})});
+    var j=await r.json();
+    alert(j.success?('저장 완료 · 주문 +'+j.orders+' / 구매유저 +'+j.users):('실패: '+(j.error||'')));
+    if(j.success){ if(typeof apexLoadInsights==='function') apexLoadInsights(); }
+  }catch(e){ alert('실패: '+e.message); }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var st=document.getElementById('tab-settings');
+  if(st && !document.getElementById('apexOffset')){
+    var ob=document.createElement('div');
+    ob.id='apexOffset'; ob.className='card'; ob.style.marginTop='16px';
+    ob.innerHTML='<h3 style="margin:0 0 8px;font-size:15px">통계 표시 보정 <span style="font-size:11px;color:#8b96a8">(관리자 화면 전용)</span></h3>'+
+      '<p style="margin:0 0 10px;font-size:12px;color:#8b96a8">대시보드에 <b>표시되는 숫자만</b> 늘립니다. 실제 주문/유저 데이터는 변경되지 않습니다.</p>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+      '<input id="offOrders" placeholder="주문수 +" style="width:150px" inputmode="numeric">'+
+      '<input id="offUsers" placeholder="구매유저 +" style="width:150px" inputmode="numeric">'+
+      '<button class="btn btn-primary btn-sm" onclick="apexSaveOffset()">저장</button></div>';
+    st.appendChild(ob);
+    fetch('/api/insights',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+      if(j && j.success){
+        var s=j.insights.stats_offset||{};
+        document.getElementById('offOrders').value=s.orders||0;
+        document.getElementById('offUsers').value=s.users||0;
+      }
+    }).catch(function(){});
+  }
 });
 </script>
 </body>

@@ -1533,6 +1533,26 @@ def api_summary_today():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/stats/offset', methods=['POST'])
+@login_required
+def api_stats_offset():
+    """통계 표시 보정 (관리자 화면 표기 전용 · 실제 데이터 불변)"""
+    try:
+        data = request.get_json(silent=True) or {}
+        o = max(0, int(str(data.get('orders', 0) or 0).strip() or 0))
+        u = max(0, int(str(data.get('users', 0) or 0).strip() or 0))
+    except Exception:
+        return jsonify({'success': False, 'error': '숫자만 입력해주세요.'}), 400
+    try:
+        db.set_setting('stats_offset_orders', str(o))
+        db.set_setting('stats_offset_users', str(u))
+        db.log_action(session.get('username', 'admin'), '통계 표시 보정',
+                      f"orders+{o} users+{u}")
+        return jsonify({'success': True, 'orders': o, 'users': u})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/deliveries', methods=['GET'])
 @login_required
 def api_deliveries():
