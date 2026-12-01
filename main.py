@@ -24,6 +24,7 @@ load_dotenv()
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_file, abort
 from functools import wraps
 import requests
+import discord
 
 import importlib
 import database as db
@@ -585,6 +586,42 @@ def _charge_card_png(amount, depositor, balance, username, when=None, topup_id=N
     return _charge_card_png_fallback(amount, depositor, balance, username, when, topup_id)
 
 
+def _bot_channel_send(channel_id, embed_dict=None, png=None, filename='charge-complete.png', content=None):
+    """봇 이벤트 루프로 채널 전송 (REST 실패 시 폴백)"""
+    try:
+        loop = _bot_loop()
+        if loop is None:
+            logger.warning("[알림채널] 봇 루프 없음 → 봇 폴백 불가")
+            return False
+        cid = int(str(channel_id))
+
+        async def _do():
+            ch = bot.get_channel(cid)
+            if ch is None:
+                try:
+                    ch = await bot.fetch_channel(cid)
+                except Exception:
+                    ch = None
+            if ch is None:
+                return False
+            kwargs = {}
+            if content:
+                kwargs['content'] = content
+            if embed_dict:
+                kwargs['embed'] = discord.Embed.from_dict(embed_dict)
+            if png:
+                kwargs['file'] = discord.File(io.BytesIO(png), filename=filename)
+            if not kwargs:
+                return False
+            await ch.send(**kwargs)
+            return True
+
+        return bool(asyncio.run_coroutine_threadsafe(_do(), loop).result(timeout=25))
+    except Exception as e:
+        logger.warning(f"[알림채널] 봇 루프 전송 실패: {e}")
+        return False
+
+
 def send_channel_with_file(channel_id, png_bytes, embed_dict=None, filename='charge-complete.png', content=None):
     """채널에 이미지 + 임베드 전송 (이벤트 루프 불필요)"""
     try:
@@ -611,11 +648,13 @@ def send_channel_with_file(channel_id, png_bytes, embed_dict=None, filename='cha
             timeout=30)
         if r.status_code in (200, 201):
             return True
-        logger.warning(f"[알림채널] 전송 실패 {r.status_code}: {r.text[:200]}")
-        return False
+        logger.warning(f"[알림채널] REST 전송 실패 {r.status_code}: {r.text[:200]} → 봇 폴백 시도")
+        return _bot_channel_send(channel_id, embed_dict=embed_dict, png=png_bytes,
+                                 filename=filename, content=content)
     except Exception as e:
         logger.error(f"[알림채널] 전송 오류: {e}")
-        return False
+        return _bot_channel_send(channel_id, embed_dict=embed_dict, png=png_bytes,
+                                 filename=filename, content=content)
 
 
 def notify_charge_complete(user_id, username, amount, depositor, balance, topup_id=None):
@@ -1362,6 +1401,46 @@ def api_get_users():
     return jsonify(users)
 
 
+@app.route('/api/notify/charge-test', methods=['POST'])
+@login_required
+def api_charge_notify_test():
+    """입금로그 채널로 충전 완료 카드 테스트 전송 + 진단 정보"""
+    try:
+        cid = (db.get_setting('deposit_log_channel_id', '') or '').strip()
+        token = _discord_headers().get('Authorization', '')[4:].strip()
+        diag = {
+            'deposit_log_channel_id': cid,
+            'token_present': bool(token),
+            'token_len': len(token),
+            'bot_ready': bool(bot.is_ready()),
+            'bot_loop': _bot_loop() is not None,
+        }
+        if not cid.isdigit():
+            return jsonify({'success': False, 'message': 'deposit_log_channel_id 미설정', 'diag': diag}), 400
+
+        png = _charge_card_png(1000, 'TEST', 0, '테스트', topup_id=0)
+        diag['image_bytes'] = len(png) if png else 0
+        embed = {
+            'title': '충전 완료 (테스트)',
+            'description': '테스트 알림입니다. 실제 결제와 무관합니다.',
+            'color': brand_color('success'),
+            'fields': [
+                {'name': '▸ 채널', 'value': f'`{cid}`', 'inline': True},
+                {'name': '▸ 이미지', 'value': f"{diag['image_bytes']:,} bytes", 'inline': True},
+            ],
+            'footer': {'text': 'APEX VENDING · 테스트'},
+        }
+        if png:
+            embed['image'] = {'url': 'attachment://charge-complete.png'}
+        ok = send_channel_with_file(cid, png, embed_dict=embed, filename='charge-complete.png')
+        return jsonify({'success': bool(ok),
+                        'message': '전송 성공' if ok else '전송 실패 (Render 로그의 [알림채널] 확인)',
+                        'diag': diag})
+    except Exception as e:
+        logger.error(f"[알림테스트] 실패: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
 @app.route('/api/keys/purge', methods=['POST'])
 @login_required
 def api_purge_keys():
@@ -1493,14 +1572,19 @@ def _record_webhook_log(level, message):
             logger.warning(f"[입금로그] 봇 미접속 상태라 전송 보류: {str(message)[:80]}")
             return
         title, color = _mirror_meta().get(level, ('입금 로그', brand_color('info')))
-        embed = discord.Embed(
-            title=title,
-            description=str(message)[:1000],
-            color=color,
-            timestamp=datetime.now()
-        )
-        embed.set_footer(text="APEX VENDING · 입금 로그")
-        send_to_discord_channel('deposit_log_channel_id', embed=embed)
+        _cid = (db.get_setting('deposit_log_channel_id', '') or '').strip()
+        if _cid.isdigit():
+            _e = {
+                'title': title,
+                'description': str(message)[:1000],
+                'color': color,
+                'timestamp': datetime.utcnow().isoformat() + 'Z',
+                'footer': {'text': 'APEX VENDING · 입금 로그'},
+            }
+            _ok = send_channel_with_file(_cid, None, embed_dict=_e)
+            logger.info(f"[입금로그] 미러링({_cid}) sent={_ok}")
+        else:
+            logger.warning("[입금로그] deposit_log_channel_id 미설정")
     except Exception as e:
         logger.warning(f"[입금로그] 채널 전송 실패: {e}")
 

@@ -915,6 +915,9 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
                     <button class="btn btn-danger btn-sm" onclick="apexSys('purge',this)">
                         <i class="fas fa-trash"></i> 사용·무효 쿠키만 삭제
                     </button>
+                    <button class="btn btn-secondary btn-sm" onclick="apexSys('chargetest',this)">
+                        <i class="fas fa-bell"></i> 충전알림 테스트
+                    </button>
                     <span id="cookie-status" style="font-size:12px;color:#8b96a8;"></span>
                 </div>
                 <p style="color:#8b96a8;font-size:12px;margin:8px 0 12px;">
@@ -1184,6 +1187,7 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
 async function apexSys(kind, btn){
   var url = (kind === 'backup') ? '/api/db/backup'
           : (kind === 'purge') ? '/api/keys/purge'
+          : (kind === 'chargetest') ? '/api/notify/charge-test'
           : (kind === 'stocktest') ? '/api/stock-notice/test'
           : '/api/stock-board/refresh';
   var box = document.getElementById('apex-sys-msg');
