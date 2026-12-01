@@ -41,3 +41,8 @@ pushbullet_log.txt
 start_visible.bat
 test_e2e_charge.py
 test_webhook_charge.py
+
+# 카드 렌더링 폰트는 배포에 포함
+!data/fonts/
+!data/fonts/*.otf
+!data/fonts/*.ttf

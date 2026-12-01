@@ -467,9 +467,11 @@ def send_dm_with_file(user_id, png_bytes, content=None, embed_dict=None, filenam
         if not cid:
             return False
         if png_bytes is None:
+            payload = {'content': content or ''}
+            if embed_dict:
+                payload['embeds'] = [embed_dict]
             r = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
-                              headers=_discord_headers(),
-                              json={'content': content or ''}, timeout=20)
+                              headers=_discord_headers(), json=payload, timeout=20)
             if r.status_code in (200, 201):
                 return True
             logger.warning(f"[DM] 텍스트 전송 실패 {r.status_code}: {r.text[:200]}")
@@ -498,8 +500,12 @@ def _charge_card_png_fallback(amount, depositor, balance, username, when=None, t
     try:
         from PIL import Image, ImageDraw
         try:
-            font = bot._font
+            import card_render as _cr
+
+            def font(size, bold=False):
+                return _cr.font('bold' if bold else 'regular', size)
         except Exception:
+            font = bot._font
             from PIL import ImageFont
             def font(size, bold=False):
                 try:
@@ -581,27 +587,40 @@ def _charge_card_png(amount, depositor, balance, username, when=None, topup_id=N
 
 def notify_charge_complete(user_id, username, amount, depositor, balance, topup_id=None):
     """자동충전 완료 DM: 이미지 카드 + 임베드 (이벤트 루프 불필요)"""
+    _stamp = _kst_now().strftime('%Y.%m.%d %H:%M')
     embed = {
-        'title': '충전이 완료되었습니다',
+        'title': '충전 완료',
         'description': (f"입금이 확인되어 **{int(amount):,}원**이 충전되었습니다.\n"
-                        f"현재 잔액은 **{int(balance):,}P** 입니다."),
+                        f"-# 처리 시각 · {_stamp} (KST)"),
         'color': brand_color('success'),
+        'author': {'name': 'APEX VENDING · 자동 충전'},
         'fields': [
-            {'name': '입금자명', 'value': str(depositor or '-'), 'inline': True},
-            {'name': '입금 금액', 'value': f"{int(amount):,}원", 'inline': True},
-            {'name': '충전 후 잔액', 'value': f"{int(balance):,}P", 'inline': True},
+            {'name': '▸ 입금자명', 'value': f"`{depositor or '-'}`", 'inline': True},
+            {'name': '▸ 입금 금액', 'value': f"**{int(amount):,}원**", 'inline': True},
+            {'name': '▸ 충전 후 잔액', 'value': f"**{int(balance):,}P**", 'inline': True},
+            {'name': '▸ 충전 방식', 'value': '자동 충전 · 계좌 입금', 'inline': False},
+            {'name': '▸ 안내',
+             'value': '충전된 포인트로 자판기에서 바로 구매할 수 있습니다.',
+             'inline': False},
         ],
-        'footer': {'text': 'APEX VENDING · 충전'},
+        'footer': {'text': (f"APEX VENDING · 충전 #{topup_id}" if topup_id
+                            else 'APEX VENDING · 충전')},
     }
 
     png = _charge_card_png(amount, depositor, balance, username, topup_id=topup_id)
+    logger.info(f"[충전카드] png_bytes={len(png) if png else 0}")
     ok = False
     if png:
+        # 카드 이미지를 임베드 안에 인라인 표시
+        embed['image'] = {'url': 'attachment://charge-complete.png'}
         ok = send_dm_with_file(user_id, png, embed_dict=embed, filename='charge-complete.png')
     if not ok:
-        ok = send_dm_with_file(user_id, None, content=
-                               f"**충전 완료** · 입금자명 {depositor or '-'} · "
-                               f"{int(amount):,}원 → 현재 {int(balance):,}P")
+        # 이미지 실패 → 임베드 카드만 전송 (텍스트 한 줄 아님)
+        embed.pop('image', None)
+        ok = send_dm_with_file(user_id, None, embed_dict=embed)
+    if not ok and png:
+        # 임베드+첨부 동시 전송 실패 → 이미지 파일 단독 전송
+        ok = send_dm_with_file(user_id, png, embed_dict=None, filename='charge-complete.png')
     logger.info(f"[충전DM] user={user_id} amount={int(amount):,} image={bool(png)} sent={ok}")
     return ok
 

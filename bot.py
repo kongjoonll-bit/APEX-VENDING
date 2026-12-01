@@ -3454,20 +3454,39 @@ class ChargeApproveView(discord.ui.View):
 
         # 유저에게 DM 알림
         try:
+            _files = []
             if approve:
+                _stamp = kst_now().strftime('%Y.%m.%d %H:%M')
                 embed = discord.Embed(
-                    title="충전 승인 완료!",
-                    description=f"{req['amount']:,}포인트가 충전되었습니다.",
-                    color=brand_color('success')
-                )
-                embed.add_field(name="현재 잔액", value=f"{new_balance:,}포인트", inline=True)
+                    title="충전 완료",
+                    description=(f"입금이 확인되어 **{req['amount']:,}원**이 충전되었습니다.\n"
+                                 f"-# 처리 시각 · {_stamp} (KST)"),
+                    color=brand_color('success'))
+                embed.set_author(name="APEX VENDING · 관리자 승인 충전")
+                embed.add_field(name="▸ 입금자명", value=f"`{req.get('depositor_name') or '-'}`", inline=True)
+                embed.add_field(name="▸ 입금 금액", value=f"**{req['amount']:,}원**", inline=True)
+                embed.add_field(name="▸ 충전 후 잔액", value=f"**{new_balance:,}P**", inline=True)
+                embed.add_field(name="▸ 충전 방식", value="관리자 승인 · 계좌 입금", inline=False)
+                embed.add_field(name="▸ 안내",
+                                value="충전된 포인트로 자판기에서 바로 구매할 수 있습니다.",
+                                inline=False)
+                embed.set_footer(text=brand_tag('CHARGE'))
+                try:
+                    _png = await asyncio.to_thread(cards.render_card, cards.charge_spec(
+                        BOT_NAME, req.get('depositor_name'), req['amount'], new_balance,
+                        username=req.get('username'), charge_id=req['id']))
+                    if _png:
+                        _files.append(discord.File(io.BytesIO(_png), filename='charge-complete.png'))
+                        embed.set_image(url='attachment://charge-complete.png')
+                except Exception as _ce:
+                    logger.warning(f"[충전승인] 카드 생성 실패: {_ce}")
             else:
                 embed = discord.Embed(
                     title="충전이 거절되었습니다",
                     description=f"{req['amount']:,}포인트 충전 요청이 거절되었습니다.",
                     color=brand_color('error')
                 )
-            await interaction.client.send_dm(req['user_id'], embed=embed)
+            await interaction.client.send_dm(req['user_id'], embed=embed, files=(_files or None))
         except Exception as e:
             logger.error(f"[충전승인] DM 알림 실패: {e}")
 
