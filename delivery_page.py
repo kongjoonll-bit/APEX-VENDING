@@ -231,6 +231,16 @@ def split_delivery(content):
     return rows, cookie.strip()
 
 
+def _kst_text(value):
+    """DB(UTC) 시각 → KST 표시 문자열"""
+    from datetime import datetime, timedelta
+    try:
+        dt = datetime.strptime(str(value)[:19], '%Y-%m-%d %H:%M:%S')
+        return (dt + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M')
+    except Exception:
+        return str(value)[:16] if value else '-'
+
+
 def register(app):
     """Flask 앱에 전달 페이지 라우트 등록"""
 
@@ -266,7 +276,7 @@ def register(app):
             TEMPLATE, css=CSS, d=d, token=token, unlocked=unlocked, err=err,
             shake=shake, info=info, cookie=cookie,
             has_file=bool(d.get('file_data')),
-            created=str(d.get('created_at') or '')[:16],
+            created=_kst_text(d.get('created_at')),
         )
 
     @app.route('/p/<token>/file')

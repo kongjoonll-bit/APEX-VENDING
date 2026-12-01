@@ -426,6 +426,14 @@ def send_dm_safe(user_id, embed=None, content=None):
         logger.error(f"[DISCORD] DM 전송 오류 (유저 ID: {user_id}): {e}")
         return False
 
+def _kst_now():
+    """현재 시각(KST) — Render 서버는 UTC 기준으로 동작"""
+    try:
+        return datetime.utcnow() + _timedelta(hours=9)
+    except Exception:
+        return datetime.now()
+
+
 def _discord_headers(json_body=True):
     token = ''
     for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN', 'TOKEN'):
@@ -541,7 +549,7 @@ def _charge_card_png_fallback(amount, depositor, balance, username, when=None, t
                    value, font=font(24, True), fill=WHITE)
             y += 38
 
-        stamp = (when or datetime.now()).strftime('%Y.%m.%d %H:%M')
+        stamp = (when or _kst_now()).strftime('%Y.%m.%d %H:%M')
         d.text((62, H - 62), f"{stamp}  ·  {username or '회원'}", font=font(18), fill=GRAY)
         tid = f"#{topup_id}" if topup_id else ""
         d.text((W - 62 - int(d.textlength(tid, font=font(18))), H - 62), tid, font=font(18), fill=GRAY)
@@ -1398,7 +1406,7 @@ def _record_webhook_log(level, message):
     try:
         with _webhook_log_lock:
             _webhook_log.appendleft({
-                'time': datetime.now().strftime('%m-%d %H:%M:%S'),
+                'time': _kst_now().strftime('%m-%d %H:%M:%S'),
                 'level': str(level),
                 'message': str(message)[:300],
             })

@@ -107,6 +107,37 @@ def app_emoji(key):
     return discord.PartialEmoji(name=name, id=int(raw))
 
 
+def kst_now():
+    """현재 시각 (KST, UTC+9)"""
+    from datetime import datetime, timedelta, timezone
+    return datetime.now(timezone(timedelta(hours=9)))
+
+
+def to_kst(value, fmt='%Y-%m-%d %H:%M'):
+    """DB(UTC) 시각 → KST 표시 문자열. 파싱 실패 시 원본 반환."""
+    from datetime import datetime, timedelta, timezone
+    if value is None:
+        return '-'
+    if isinstance(value, str):
+        s = value.strip()
+        parsed = None
+        for f in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%dT%H:%M:%S'):
+            try:
+                parsed = datetime.strptime(s[:19] if f.endswith('%S') else s[:16], f)
+                break
+            except Exception:
+                continue
+        if parsed is None:
+            return s[:16]
+        value = parsed
+    try:
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone(timedelta(hours=9))).strftime(fmt)
+    except Exception:
+        return str(value)
+
+
 def _env_flag(name, default=False):
     '''환경변수 boolean 플래그'''
     raw = os.environ.get(name, '')
@@ -1292,7 +1323,7 @@ class VendingBot(commands.Bot):
         embed.add_field(name="요청번호", value=f"#{req['id']}", inline=True)
         embed.add_field(name="▸ 입금자명", value=req['depositor_name'], inline=True)
         embed.add_field(name="▸ 충전 금액", value=f"{req['amount']:,}원 → {req['amount']:,}포인트", inline=True)
-        embed.add_field(name="신청일", value=req['created_at'], inline=False)
+        embed.add_field(name="신청일", value=to_kst(req['created_at'], '%Y-%m-%d %H:%M'), inline=False)
         embed.set_image(url=attachment.url)
         embed.set_footer(text="아래 버튼으로 승인/거절해주세요")
 
@@ -2321,7 +2352,7 @@ class ExchangePickMenu(discord.ui.Select):
             opts.append(discord.SelectOption(
                 label=label,
                 value=str(o['id']),
-                description=f"{int(o.get('amount') or 0):,}원 · {str(o.get('created_at'))[:16]}"
+                description=f"{int(o.get('amount') or 0):,}원 · {to_kst(o.get('created_at'))}"
             ))
         super().__init__(placeholder="교환할 상품을 선택하세요", min_values=1, max_values=1, options=opts)
 
@@ -2364,7 +2395,7 @@ class ExchangePickMenu(discord.ui.Select):
                     f"**상품** : {order.get('product_name')}\n"
                     f"**금액** : {int(order.get('amount') or 0):,}원\n"
                     f"**주문번호** : #{order.get('id')}\n"
-                    f"**구매시각** : {order.get('created_at')}\n\n"
+                    f"**구매시각** : {to_kst(order.get('created_at'), '%Y-%m-%d %H:%M')}\n\n"
                     "교환 사유와 함께 스크린샷/영상을 남겨주세요."
                 ),
                 color=brand_color('warn')
@@ -3123,7 +3154,7 @@ class VendingButton(discord.ui.Button):
             for t in transactions[:5]:
                 trans_label = trans_type_map.get(t['type'], t['type'])
                 sign = '+' if t['amount'] > 0 else '-'
-                trans_lines.append(f"`{sign}{abs(t['amount']):,}P` · {trans_label} · {t['created_at']}")
+                trans_lines.append(f"`{sign}{abs(t['amount']):,}P` · {trans_label} · {to_kst(t['created_at'])}")
             trans_body = "\n".join(trans_lines)
         else:
             trans_body = "거래 내역이 없습니다."
@@ -3996,7 +4027,7 @@ class ConfirmBuyButton(discord.ui.Button):
                     embed_log.add_field(name="결제 금액", value=f"{final_price:,}포인트", inline=True)
                     if self.quantity > 1:
                         embed_log.add_field(name="개당", value=f"{int(final_price / max(1, self.quantity)):,}포인트", inline=True)
-                    embed_log.add_field(name="구매 시간", value=datetime.now().strftime('%Y-%m-%d %H:%M:%S'), inline=True)
+                    embed_log.add_field(name="구매 시간", value=kst_now().strftime('%Y-%m-%d %H:%M:%S'), inline=True)
                     embed_log.set_footer(text=brand_tag('PURCHASE LOG'))
                     if card_png:
                         embed_log.set_image(url='attachment://purchase-log.png')
@@ -4466,7 +4497,7 @@ class VendingCommands(commands.Cog):
         embed.add_field(name="유저", value=user.mention, inline=True)
         embed.add_field(name="잔액", value=f"**{balance:,}포인트**", inline=True)
         if user_data:
-            embed.add_field(name="가입일", value=user_data['created_at'], inline=True)
+            embed.add_field(name="가입일", value=to_kst(user_data['created_at']), inline=True)
         
         await interaction.response.send_message(embed=embed, ephemeral=True)
     
@@ -4510,7 +4541,7 @@ class VendingCommands(commands.Cog):
         for o in pending[:10]:
             embed.add_field(
                 name=f"#{o['id']} - {o['username']}",
-                value=f"{o['product_name']} | {o['amount']:,}원 | {o['created_at']}",
+                value=f"{o['product_name']} | {o['amount']:,}원 | {to_kst(o['created_at'])}",
                 inline=False
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -5065,7 +5096,7 @@ class VendingCommands(commands.Cog):
         for t in tickets[:10]:
             embed.add_field(
                 name=f"#{t['id']} - {t['username']}",
-                value=f"상태: 열림 | 생성: {t['created_at']}",
+                value=f"상태: 열림 | 생성: {to_kst(t['created_at'])}",
                 inline=False
             )
         await interaction.response.send_message(embed=embed, ephemeral=True)
