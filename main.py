@@ -61,8 +61,12 @@ BOT_NAME = 'APEX VENDING'
 MAX_KEY_FILE_BYTES = 8 * 1024 * 1024
 
 def brand_color(*args, **kwargs):
+    """브랜드 색상(int) — JSON 직렬화 안전하게 항상 정수로 반환"""
     from bot import brand_color as _brand_color
-    return _brand_color(*args, **kwargs)
+    try:
+        return int(_brand_color(*args, **kwargs))
+    except Exception:
+        return 0x2ECC91
 
 def human_size(num):
     from bot import human_size as _human_size
@@ -99,11 +103,43 @@ if _saved_dash_url.endswith('/dashboard'):
     logger.info(f"대시보드 URL 자동 정규화: /dashboard 제거 -> {db.get_setting('dashboard_url', '')}")
 
 def _bot_loop():
-    """봇 이벤트 루프 (없으면 None) — non-async 컨텍스트에서 _bot_loop() 직접 접근 금지"""
+    """봇 이벤트 루프 (없으면 None)"""
     try:
-        return getattr(bot, 'bot_loop', None)
+        loop = getattr(bot, 'bot_loop', None)
+        if loop is not None and not loop.is_closed():
+            return loop
     except Exception:
-        return None
+        pass
+    try:
+        loop = getattr(bot, 'loop', None)
+        if loop is not None and not loop.is_closed():
+            return loop
+    except Exception:
+        pass
+    return None
+
+
+def _json_embed(embed_dict):
+    """임베드 dict를 JSON 직렬화 가능하게 정리 (Colour/datetime → int/str)"""
+    if not embed_dict:
+        return embed_dict
+    d = dict(embed_dict)
+    c = d.get('color')
+    if c is not None:
+        try:
+            d['color'] = int(c)
+        except Exception:
+            try:
+                d['color'] = int(getattr(c, 'value', 0))
+            except Exception:
+                d.pop('color', None)
+    ts = d.get('timestamp')
+    if ts is not None and not isinstance(ts, str):
+        try:
+            d['timestamp'] = ts.isoformat()
+        except Exception:
+            d.pop('timestamp', None)
+    return d
 
 
 def _bot_online():
