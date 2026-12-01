@@ -1746,6 +1746,121 @@ def get_insights():
     except Exception:
         out['stock_summary'] = {'products': 0, 'sellable': 0}
 
+    # 유저별 구매 TOP 20
+    try:
+        c.execute(f"SELECT user_id, username, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"GROUP BY user_id ORDER BY rev DESC LIMIT 20")
+        out['users_top'] = [{'user_id': r['user_id'], 'name': r['username'],
+                             'count': int(r['cnt']), 'revenue': int(r['rev'])}
+                            for r in c.fetchall()]
+    except Exception:
+        out['users_top'] = []
+
+    # 30일 추이
+    try:
+        from datetime import datetime as _d3, timedelta as _t3
+        c.execute(f"SELECT date(created_at,'+9 hours') AS d, COALESCE(SUM(amount),0) AS rev "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"AND date(created_at,'+9 hours') >= date('now','+9 hours','-29 day') GROUP BY d")
+        m30 = {r['d']: int(r['rev']) for r in c.fetchall()}
+        b3 = _d3.utcnow() + _t3(hours=9)
+        out['daily30'] = []
+        for i in range(29, -1, -1):
+            day = (b3 - _t3(days=i)).strftime('%Y-%m-%d')
+            out['daily30'].append({'date': day, 'label': day[5:], 'revenue': m30.get(day, 0)})
+    except Exception:
+        out['daily30'] = []
+
+    # 상품 매출 비중 (전체 기간, 상위 8 + 기타)
+    try:
+        c.execute(f"SELECT product_name, COALESCE(SUM(amount),0) AS rev FROM orders "
+                  f"WHERE {OK} AND {ADMIN_EXCL} GROUP BY product_name ORDER BY rev DESC")
+        allp = [(r['product_name'], int(r['rev'])) for r in c.fetchall()]
+        total_all = sum(v for _, v in allp) or 1
+        share = [{'name': n, 'revenue': v, 'pct': round(v / total_all * 100, 1)}
+                 for n, v in allp[:8]]
+        rest = sum(v for _, v in allp[8:])
+        if rest:
+            share.append({'name': '기타', 'revenue': rest, 'pct': round(rest / total_all * 100, 1)})
+        out['product_share'] = share
+    except Exception:
+        out['product_share'] = []
+
+    # 신규 vs 재구매 매출 비중 (최근 30일 / 첫 구매 기준은 전체 기간)
+    try:
+        c.execute(f"SELECT o.user_id AS uid, COALESCE(SUM(o.amount),0) AS rev, "
+                  f"(SELECT MIN(date(o2.created_at,'+9 hours')) FROM orders o2 "
+                  f" WHERE o2.user_id = o.user_id AND o2.status IN ('completed','confirmed')) AS first_day "
+                  f"FROM orders o WHERE o.status IN ('completed','confirmed') "
+                  f"AND o.user_id NOT IN (SELECT user_id FROM admins) "
+                  f"AND date(o.created_at,'+9 hours') >= date('now','+9 hours','-29 day') "
+                  f"GROUP BY o.user_id")
+        win_start = out['daily30'][0]['date'] if out.get('daily30') else ''
+        new_rev = rep_rev = 0
+        for r in c.fetchall():
+            rev = int(r['rev'] or 0)
+            first = str(r['first_day'] or '')
+            if first and win_start and first >= win_start:
+                new_rev += rev
+            else:
+                rep_rev += rev
+        tot = new_rev + rep_rev or 1
+        out['new_vs_repeat'] = {'new': new_rev, 'repeat': rep_rev,
+                                'new_pct': round(new_rev / tot * 100, 1),
+                                'repeat_pct': round(rep_rev / tot * 100, 1)}
+    except Exception:
+        out['new_vs_repeat'] = {'new': 0, 'repeat': 0, 'new_pct': 0, 'repeat_pct': 0}
+
+    # 충전 vs 사용 (최근 30일)
+    try:
+        c.execute("SELECT COALESCE(SUM(amount),0) AS t FROM transactions "
+                  "WHERE type='charge' AND date(created_at,'+9 hours') >= date('now','+9 hours','-29 day')")
+        ch30 = int(c.fetchone()['t'] or 0)
+        c.execute(f"SELECT COALESCE(SUM(amount),0) AS t FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"AND date(created_at,'+9 hours') >= date('now','+9 hours','-29 day')")
+        sp30 = int(c.fetchone()['t'] or 0)
+        out['flow_30d'] = {'charged': ch30, 'spent': sp30,
+                           'burn_pct': round(sp30 / ch30 * 100, 1) if ch30 else 0}
+    except Exception:
+        out['flow_30d'] = {'charged': 0, 'spent': 0, 'burn_pct': 0}
+
+    # 요일×시간 히트맵 (최근 28일)
+    try:
+        c.execute(f"SELECT strftime('%w', datetime(created_at,'+9 hours')) AS w, "
+                  f"strftime('%H', datetime(created_at,'+9 hours')) AS h, "
+                  f"COALESCE(SUM(amount),0) AS rev FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"AND date(created_at,'+9 hours') >= date('now','+9 hours','-27 day') "
+                  f"GROUP BY w, h")
+        grid = [[0] * 24 for _ in range(7)]
+        for r in c.fetchall():
+            try:
+                grid[int(r['w'])][int(r['h'])] = int(r['rev'] or 0)
+            except Exception:
+                pass
+        out['heatmap'] = grid
+    except Exception:
+        out['heatmap'] = [[0] * 24 for _ in range(7)]
+
+    # 세부 통계
+    try:
+        c.execute(f"SELECT date(created_at,'+9 hours') AS d, COALESCE(SUM(amount),0) AS rev "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} GROUP BY d ORDER BY rev DESC LIMIT 1")
+        r = c.fetchone()
+        out['best_day'] = {'date': r['d'], 'revenue': int(r['rev'] or 0)} if r else {'date': '-', 'revenue': 0}
+        c.execute(f"SELECT COALESCE(MAX(amount),0) AS m FROM orders WHERE {OK} AND {ADMIN_EXCL}")
+        out['max_order'] = int(c.fetchone()['m'] or 0)
+        c.execute(f"SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS u FROM orders WHERE {OK} AND {ADMIN_EXCL}")
+        rr = c.fetchone()
+        n_orders, n_users = int(rr['n'] or 0), int(rr['u'] or 0)
+        out['orders_total'] = n_orders
+        out['users_bought'] = n_users
+        out['orders_per_user'] = round(n_orders / n_users, 2) if n_users else 0
+        out['avg_daily_30'] = int(sum(x['revenue'] for x in out.get('daily30', [])) / 30)
+    except Exception:
+        out.update({'best_day': {'date': '-', 'revenue': 0}, 'max_order': 0,
+                    'orders_total': 0, 'users_bought': 0, 'orders_per_user': 0, 'avg_daily_30': 0})
+
     conn.close()
 
     parts = []

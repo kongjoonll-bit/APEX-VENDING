@@ -1682,6 +1682,85 @@ async function apexLoadInsights(){
       metric('객단가', apexFmt(i.avg_order||0)+'원', '최근 7일 평균', '')+
       metric('충전→구매 전환', (i.conversion||0)+'%', apexFmt(i.charged_7d||0)+'원 충전 대비', '')+
       metric('신규 구매 주문', (i.new_buyer_orders||0)+'건', '최근 7일', '');
+
+    /* ===== 초세밀 분석 ===== */
+    function apexStack(pairs){
+      return '<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;margin:8px 0">'+
+        pairs.map(function(p){
+          return '<i style="display:block;width:'+Math.max(0,Math.min(100,p.pct))+'%;background:'+p.color+
+                 '" title="'+p.label+' '+p.pct+'%"></i>';
+        }).join('')+'</div>';
+    }
+    var palette=['#3AD6A5','#e6b64a','#7aa2ff','#f472b6','#a78bfa','#34d399','#fbbf24','#60a5fa','#94a3b8'];
+    var ps=i.product_share||[];
+    var shareBar=ps.length?apexStack(ps.map(function(p,idx){
+      return {pct:Math.max(1,p.pct),color:palette[idx%palette.length],label:p.name};})):'';
+    var shareList=ps.map(function(p,idx){
+      return '<div class="apexBarRow"><span style="flex:0 0 10px;width:10px;height:10px;border-radius:3px;background:'+
+        palette[idx%palette.length]+'"></span><span class="lbl">'+p.name+'</span>'+
+        '<span class="val">'+p.pct+'% · '+apexFmt(p.revenue)+'</span></div>';
+    }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+
+    var nvr=i.new_vs_repeat||{}, fl=i.flow_30d||{};
+    var hm=i.heatmap||[], hmMax=1, wd=['일','월','화','수','목','금','토'];
+    hm.forEach(function(row){ row.forEach(function(v){ if(v>hmMax) hmMax=v; }); });
+    var heat='<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:26px repeat(24,15px);gap:2px">';
+    heat+='<div></div>';
+    for(var hh=0; hh<24; hh++){
+      heat+='<div style="font-size:9px;color:#8b96a8;text-align:center">'+(hh%3===0?hh:'')+'</div>';
+    }
+    hm.forEach(function(row,wi){
+      heat+='<div style="font-size:10px;color:#8b96a8;line-height:15px">'+wd[wi]+'</div>';
+      row.forEach(function(v,hi){
+        var a=v?Math.max(.12,Math.min(1,v/hmMax)):0;
+        heat+='<div title="'+wd[wi]+' '+hi+'시 · '+apexFmt(v)+'원" style="height:15px;border-radius:3px;'+
+              'background:rgba(58,214,165,'+a+')"></div>';
+      });
+    });
+    heat+='</div></div>';
+
+    var ut=i.users_top||[], utMax=1;
+    ut.forEach(function(u){ if(u.revenue>utMax) utMax=u.revenue; });
+    var utHtml=ut.map(function(u,idx){
+      return '<div class="apexBarRow"><span class="lbl" title="'+u.user_id+'">'+(idx+1)+'. '+u.name+'</span>'+
+        '<span class="bar"><i style="width:'+Math.round(u.revenue/utMax*100)+'%"></i></span>'+
+        '<span class="val">'+u.count+'건 · '+apexFmt(u.revenue)+'</span></div>';
+    }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+
+    var d30=i.daily30||[], m30=1;
+    d30.forEach(function(x){ if(x.revenue>m30) m30=x.revenue; });
+    var d30html=d30.map(function(x){
+      return '<div class="apexCol" style="flex:0 0 26px" title="'+x.date+' · '+apexFmt(x.revenue)+'원">'+
+        '<div class="apexColBar" style="height:'+Math.max(2,Math.round(x.revenue/m30*100))+'%"></div>'+
+        '<div class="apexColL">'+x.label+'</div></div>';
+    }).join('');
+
+    document.getElementById('apexDetail').innerHTML +=
+      '<div class="apexBox" style="grid-column:1/-1"><h4>🗓 30일 매출 추이</h4>'+
+        '<div style="overflow-x:auto"><div class="apexCols" style="height:96px">'+d30html+'</div></div></div>'+
+      '<div class="apexBox"><h4>🧩 상품 매출 비중</h4>'+shareBar+shareList+'</div>'+
+      '<div class="apexBox"><h4>👥 신규 vs 재구매 (30일)</h4>'+
+        apexStack([{pct:nvr.new_pct||0,color:'#3AD6A5',label:'신규'},
+                   {pct:nvr.repeat_pct||0,color:'#7aa2ff',label:'재구매'}])+
+        '<div class="apexRow"><span>신규</span><b>'+(nvr.new_pct||0)+'% · '+apexFmt(nvr.new||0)+'</b></div>'+
+        '<div class="apexRow"><span>재구매</span><b>'+(nvr.repeat_pct||0)+'% · '+apexFmt(nvr.repeat||0)+'</b></div>'+
+        '<h4 style="margin:14px 0 6px">💳 충전 → 사용 (30일)</h4>'+
+        apexStack([{pct:100,color:'#e6b64a',label:'충전'},
+                   {pct:Math.min(100,fl.burn_pct||0),color:'#3AD6A5',label:'사용'}])+
+        '<div class="apexRow"><span>충전</span><b>'+apexFmt(fl.charged||0)+'원</b></div>'+
+        '<div class="apexRow"><span>사용</span><b>'+apexFmt(fl.spent||0)+'원</b></div>'+
+        '<div class="apexRow"><span>소진율</span><b>'+(fl.burn_pct||0)+'%</b></div></div>'+
+      '<div class="apexBox" style="grid-column:1/-1"><h4>🔥 요일 × 시간 히트맵 (28일)</h4>'+heat+'</div>'+
+      '<div class="apexBox"><h4>🏆 유저별 구매 TOP20</h4>'+
+        '<div style="max-height:260px;overflow-y:auto;padding-right:4px">'+utHtml+'</div></div>';
+
+    document.getElementById('apexKpi').innerHTML +=
+      metric('최고 매출일', apexFmt((i.best_day||{}).revenue||0)+'원', (i.best_day||{}).date||'-', '')+
+      metric('최대 단일 주문', apexFmt(i.max_order||0)+'원', '', '')+
+      metric('총 주문', apexFmt(i.orders_total||0)+'건', '', '')+
+      metric('구매 유저', apexFmt(i.users_bought||0)+'명', '', '')+
+      metric('유저당 주문', (i.orders_per_user||0)+'건', '', '')+
+      metric('일평균(30일)', apexFmt(i.avg_daily_30||0)+'원', '', '');
   }catch(e){
     document.getElementById('apexSummaryText').textContent='인사이트 로드 실패: '+e.message;
   }
