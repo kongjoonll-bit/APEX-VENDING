@@ -680,6 +680,7 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
             <a href="#" data-tab="coupons"><i class="fas fa-ticket"></i><span>쿠폰 관리</span></a>
             <a href="#" data-tab="notice"><i class="fas fa-bullhorn"></i><span>공지 보내기</span></a>
             <a href="#" data-tab="depositlog"><i class="fas fa-history"></i><span>입금 로그</span></a>
+        <a href="#" data-tab="deliveries"><i class="fas fa-link"></i><span>전달 관리</span></a>
             <a href="#" data-tab="stockreq"><i class="fas fa-inbox"></i><span>재고 요청{% if open_stock_requests %} <b style="color:#f59e0b">({{ open_stock_requests }})</b>{% endif %}</span></a>
                 <a href="#" data-tab="ops"><i class="fas fa-sliders-h"></i><span>운영 설정</span></a>
                 <a href="#" data-tab="settings"><i class="fas fa-cog"></i><span>설정</span></a>
@@ -1226,6 +1227,39 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
                 </div>
             </div>
         </div>
+        <div class="tab-content" id="tab-deliveries">
+            <h2 style="margin:0 0 14px;font-size:20px">전달 관리</h2>
+            <div class="card" style="margin-bottom:14px">
+                <h3 style="margin:0 0 12px;font-size:15px">사이트 잠금 · 마스터 PIN</h3>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                    <label style="display:flex;align-items:center;gap:8px;font-weight:700;color:#eef2f8">
+                        <input type="checkbox" id="dlLock" style="width:auto"> 전달 사이트 잠금
+                    </label>
+                    <input id="dlLockMsg" placeholder="잠금 안내문구 (예: 점검 중입니다. 잠시 후 이용해주세요)"
+                           style="flex:1;min-width:220px">
+                    <button class="btn btn-primary btn-sm" onclick="apexSaveDeliveryLock()">저장</button>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+                    <input id="dlMasterPin" placeholder="마스터 PIN 6자리" maxlength="6" inputmode="numeric"
+                           style="width:180px">
+                    <button class="btn btn-primary btn-sm" onclick="apexSetMasterPin()">마스터 PIN 설정</button>
+                    <button class="btn btn-danger btn-sm" onclick="apexClearMasterPin()">마스터 PIN 해제</button>
+                    <span id="dlMasterState" style="font-size:12px;color:#8b96a8"></span>
+                </div>
+                <p style="margin:10px 0 0;font-size:12px;color:#8b96a8">
+                    잠금 중에는 <b>마스터 PIN</b>을 입력해야 전달 페이지가 열립니다. (구매자 개별 PIN도 마스터 PIN으로 통과 가능)
+                </p>
+            </div>
+            <div class="card">
+                <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+                    <input id="dlSearch" placeholder="상품 · 유저ID · 주문번호 검색" style="flex:1;min-width:180px">
+                    <button class="btn btn-secondary btn-sm" onclick="apexLoadDeliveries()">검색</button>
+                    <button class="btn btn-secondary btn-sm" onclick="apexLoadDeliveries(true)">전체 새로고침</button>
+                </div>
+                <div id="dlTable" style="font-size:12.5px;overflow-x:auto">불러오는 중…</div>
+            </div>
+        </div>
+
         <div class="tab-content" id="tab-settings">
 <div style="margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.12)">
   <h3 style="margin:0 0 10px">시스템</h3>
@@ -1751,6 +1785,92 @@ document.addEventListener('DOMContentLoaded', function(){
       })
       .catch(function(){ document.getElementById('apexAuditBody').textContent='불러오기 실패'; });
   }
+});
+</script>
+<script>
+/* ===== 전달 관리 (주소/PIN/잠금/마스터 PIN) ===== */
+function apexCopy(t){
+  if(navigator.clipboard){ navigator.clipboard.writeText(t).then(function(){ alert('복사되었습니다.'); })
+    .catch(function(){ prompt('복사하세요:', t); }); }
+  else { prompt('복사하세요:', t); }
+}
+async function apexLoadDeliveries(all){
+  var box=document.getElementById('dlTable'); if(!box) return;
+  var q = all ? '' : ((document.getElementById('dlSearch')||{}).value||'');
+  box.textContent='불러오는 중…';
+  try{
+    var r=await fetch('/api/deliveries?q='+encodeURIComponent(q),{credentials:'same-origin'});
+    var j=await r.json();
+    if(!j.success) throw new Error(j.error||'fail');
+    var lk=document.getElementById('dlLock'), ms=document.getElementById('dlLockMsg'),
+        st=document.getElementById('dlMasterState');
+    if(lk) lk.checked=!!j.locked;
+    if(ms) ms.value=j.lock_message||'';
+    if(st) st.textContent=j.master_set?'마스터 PIN 설정됨 ✓':'마스터 PIN 미설정';
+    var d=j.deliveries||[];
+    if(!d.length){ box.innerHTML='<div style="padding:16px;color:#8b96a8">발급 기록이 없습니다.</div>'; return; }
+    var rows=d.map(function(x){
+      return '<tr>'+
+        '<td><button class="btn btn-secondary btn-sm" onclick="apexCopy(\''+x.url+'\')">복사</button></td>'+
+        '<td style="font-family:monospace;font-weight:700;letter-spacing:.04em">'+(x.pin||'-')+'</td>'+
+        '<td>'+(x.user_id||'-')+'</td>'+
+        '<td>'+(x.product_name||'-')+'</td>'+
+        '<td>'+(Number(x.amount||0)).toLocaleString()+'P</td>'+
+        '<td>#'+(x.order_id||'-')+'</td>'+
+        '<td style="color:#8b96a8">'+(x.created_kst||'')+'</td>'+
+        '<td>'+(x.has_file?'파일':'텍스트')+'</td>'+
+        '<td><a class="btn btn-primary btn-sm" href="'+x.url+'" target="_blank" rel="noopener">열기</a></td>'+
+        '<td><button class="btn btn-danger btn-sm" onclick="apexRevoke(\''+x.token+'\')">회수</button></td>'+
+      '</tr>';
+    }).join('');
+    box.innerHTML='<table><thead><tr><th>주소</th><th>PIN</th><th>구매자ID</th><th>상품</th>'+
+      '<th>금액</th><th>주문</th><th>발급시각(KST)</th><th>형식</th><th>열기</th><th></th></tr></thead>'+
+      '<tbody>'+rows+'</tbody></table>';
+  }catch(e){
+    box.innerHTML='<div style="padding:16px;color:#ef4444">불러오기 실패: '+e.message+'</div>';
+  }
+}
+async function apexSaveDeliveryLock(){
+  var lk=document.getElementById('dlLock'), ms=document.getElementById('dlLockMsg');
+  try{
+    var r=await fetch('/api/delivery/config',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({locked:lk.checked, message:ms.value})});
+    var j=await r.json();
+    alert(j.success?('저장 완료 · '+(String(j.locked)==='1'?'🔒 잠금':'🔓 열림')):('실패: '+(j.error||'')));
+  }catch(e){ alert('실패: '+e.message); }
+}
+async function apexSetMasterPin(){
+  var el=document.getElementById('dlMasterPin'); var pin=(el.value||'').trim();
+  if(!/^[0-9]{6}$/.test(pin)){ alert('6자리 숫자를 입력하세요.'); return; }
+  try{
+    var r=await fetch('/api/delivery/master-pin',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin})});
+    var j=await r.json();
+    alert(j.message||(j.success?'설정 완료':'실패'));
+    if(j.success){ el.value=''; apexLoadDeliveries(true); }
+  }catch(e){ alert('실패: '+e.message); }
+}
+async function apexClearMasterPin(){
+  if(!confirm('마스터 PIN을 해제할까요?')) return;
+  try{
+    var r=await fetch('/api/delivery/master-pin',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:''})});
+    var j=await r.json(); alert(j.message||'해제 완료'); apexLoadDeliveries(true);
+  }catch(e){ alert('실패: '+e.message); }
+}
+async function apexRevoke(token){
+  if(!confirm('이 전달 링크를 회수(삭제)할까요? 구매자는 더 이상 열 수 없습니다.')) return;
+  try{
+    var r=await fetch('/api/deliveries/delete',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({token:token})});
+    var j=await r.json();
+    if(j.success){ apexLoadDeliveries(); } else { alert('실패: '+(j.error||'')); }
+  }catch(e){ alert('실패: '+e.message); }
+}
+document.addEventListener('click', function(e){
+  var a=e.target.closest('[data-tab="deliveries"]');
+  if(a){ setTimeout(function(){ apexLoadDeliveries(true); }, 120); }
 });
 </script>
 </body>

@@ -1476,6 +1476,44 @@ def get_delivery(token):
     return dict(row) if row else None
 
 
+def list_deliveries(limit=300, q=''):
+    """발급된 전달 페이지 목록 (사이트 주소/PIN/구매자/상품/금액)"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        _ensure_deliveries_table(c)
+        sql = ("SELECT token, pin, order_id, user_id, product_name, amount, file_name, created_at, "
+               "(file_data IS NOT NULL) AS has_file, LENGTH(IFNULL(content,'')) AS content_len "
+               "FROM deliveries ")
+        params = []
+        if q:
+            sql += "WHERE product_name LIKE ? OR user_id LIKE ? OR CAST(order_id AS TEXT) LIKE ? "
+            like = f"%{q}%"
+            params = [like, like, like]
+        sql += "ORDER BY id DESC LIMIT ?"
+        params.append(int(limit))
+        c.execute(sql, tuple(params))
+        rows = [dict(r) for r in c.fetchall()]
+        conn.close()
+        return rows
+    except Exception:
+        return []
+
+
+def delete_delivery(token):
+    """전달 페이지 발급 기록 삭제 (잠금/회수)"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        _ensure_deliveries_table(c)
+        c.execute("DELETE FROM deliveries WHERE token=?", (str(token),))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+
 def get_delivery_file(token):
     """전달 페이지의 첨부 파일 → (name, bytes) 또는 None"""
     conn = get_conn()

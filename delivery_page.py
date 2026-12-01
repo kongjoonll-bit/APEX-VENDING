@@ -251,6 +251,8 @@ def register(app):
             abort(404)
 
         unlocked = session.get('dl_' + token) is True
+        master_ok = session.get('dl_master') is True
+        site_locked = str(db.get_setting('delivery_locked', '0')).strip() in ('1', 'true', 'True')
         err, shake = None, False
         if request.method == 'POST':
             ip = (request.headers.get('X-Forwarded-For', request.remote_addr) or '').split(',')[0].strip()
@@ -260,16 +262,29 @@ def register(app):
                 shake = True
             else:
                 pin = (request.form.get('pin') or '').strip()
-                if pin and pin == str(d.get('pin')):
+                master = str(db.get_setting('delivery_master_pin', '') or '').strip()
+                is_master = bool(master) and pin == master
+                if is_master:
                     security.pin_limiter.reset(rl_key)
-                    session.clear()                # 세션 고정 방지
+                    session['dl_master'] = True
                     session['dl_' + token] = True
+                    unlocked, master_ok = True, True
+                elif pin and pin == str(d.get('pin')):
+                    security.pin_limiter.reset(rl_key)
+                    if not master_ok:
+                        session['dl_' + token] = True
                     unlocked = True
                 else:
                     security.pin_limiter.hit(rl_key)
                     left = security.pin_limiter.remaining(rl_key)
                     err = f'PIN이 올바르지 않습니다. (남은 시도 {left}회)'
                     shake = True
+
+        # 사이트 잠금: 마스터 PIN 인증 전에는 내용을 숨긴다
+        if site_locked and not master_ok:
+            unlocked = False
+            if request.method != 'POST':
+                err = str(db.get_setting('delivery_lock_message', '') or '')
 
         info, cookie = split_delivery(d.get('content') or '')
         return render_template_string(

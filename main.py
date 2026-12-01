@@ -1533,6 +1533,87 @@ def api_summary_today():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/deliveries', methods=['GET'])
+@login_required
+def api_deliveries():
+    """발급된 전달 페이지 목록 (주소/PIN/구매자/상품/금액)"""
+    try:
+        q = (request.args.get('q') or '').strip()
+        base = (db.get_setting('dashboard_url', '') or '').strip().rstrip('/')
+        rows = db.list_deliveries(int(request.args.get('limit', 300)), q)
+        for r in rows:
+            r['url'] = f"{base}/p/{r.get('token')}" if base else f"/p/{r.get('token')}"
+            r['created_kst'] = _kst_now().strftime('%Y-%m-%d %H:%M') if not r.get('created_at') else None
+            r.pop('created_kst', None)
+            try:
+                from datetime import datetime as _d, timedelta as _t
+                dt = _d.strptime(str(r.get('created_at'))[:19], '%Y-%m-%d %H:%M:%S')
+                r['created_kst'] = (dt + _t(hours=9)).strftime('%Y-%m-%d %H:%M')
+            except Exception:
+                r['created_kst'] = str(r.get('created_at') or '')[:16]
+        return jsonify({'success': True, 'deliveries': rows,
+                        'locked': str(db.get_setting('delivery_locked', '0')) in ('1', 'true'),
+                        'lock_message': db.get_setting('delivery_lock_message', ''),
+                        'master_set': bool(str(db.get_setting('delivery_master_pin', '') or '').strip())})
+    except Exception as e:
+        logger.error(f"[전달목록] 실패: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/delivery/config', methods=['POST'])
+@login_required
+def api_delivery_config():
+    """사이트 잠금 on/off + 잠금 안내문구"""
+    try:
+        data = request.get_json(silent=True) or {}
+        if 'locked' in data:
+            db.set_setting('delivery_locked', '1' if data.get('locked') else '0')
+        if 'message' in data:
+            db.set_setting('delivery_lock_message', str(data.get('message') or '')[:300])
+        db.log_action(session.get('username', 'admin'), '전달 사이트 설정 변경',
+                      f"locked={db.get_setting('delivery_locked')}")
+        return jsonify({'success': True, 'locked': str(db.get_setting('delivery_locked', '0')),
+                        'message': db.get_setting('delivery_lock_message', '')})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/delivery/master-pin', methods=['POST'])
+@login_required
+def api_delivery_master_pin():
+    """마스터 PIN 설정/해제 (6자리)"""
+    try:
+        data = request.get_json(silent=True) or {}
+        pin = str(data.get('pin') or '').strip()
+        if pin == '':
+            db.set_setting('delivery_master_pin', '')
+            db.log_action(session.get('username', 'admin'), '마스터 PIN 해제', '')
+            return jsonify({'success': True, 'master_set': False, 'message': '마스터 PIN을 해제했습니다.'})
+        if not (pin.isdigit() and len(pin) == 6):
+            return jsonify({'success': False, 'error': '6자리 숫자로 입력해주세요.'}), 400
+        db.set_setting('delivery_master_pin', pin)
+        db.log_action(session.get('username', 'admin'), '마스터 PIN 설정', '******')
+        return jsonify({'success': True, 'master_set': True, 'message': '마스터 PIN이 설정되었습니다.'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/deliveries/delete', methods=['POST'])
+@login_required
+def api_delivery_delete():
+    """전달 링크 회수(삭제)"""
+    try:
+        data = request.get_json(silent=True) or {}
+        token = str(data.get('token') or '').strip()
+        if not token:
+            return jsonify({'success': False, 'error': 'token 누락'}), 400
+        ok = db.delete_delivery(token)
+        db.log_action(session.get('username', 'admin'), '전달 링크 회수', token[:12])
+        return jsonify({'success': bool(ok)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/notify/charge-test', methods=['POST'])
 @login_required
 def api_charge_notify_test():
