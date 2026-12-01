@@ -3491,8 +3491,7 @@ class ChargeApproveView(discord.ui.View):
 
             # 관리자 확인용: 입금로그 채널에도 동일 카드 게시
             try:
-                _dlog = (str(db.get_setting('admin_channel_id', '') or '').strip()
-                         or str(db.get_setting('deposit_log_channel_id', '') or '').strip())
+                _dlog = str(db.get_setting('deposit_log_channel_id', '') or '').strip()
                 if approve and _dlog.isdigit():
                     _dch = interaction.client.get_channel(int(_dlog))
                     if _dch is None:

@@ -657,8 +657,8 @@ def notify_charge_complete(user_id, username, amount, depositor, balance, topup_
 
     # 관리자 확인용: 입금로그 채널에도 동일 카드 게시 (누가 얼마 충전했는지)
     try:
-        admin_cid = (db.get_setting('admin_channel_id', '')
-                     or db.get_setting('deposit_log_channel_id', '') or '').strip()
+        # 충전 완료 카드 → 입금로그 채널 (관리자 확인용)
+        admin_cid = (db.get_setting('deposit_log_channel_id', '') or '').strip()
         if admin_cid.isdigit():
             _admin_embed = dict(embed)
             _admin_embed['author'] = {'name': f"APEX VENDING · 충전 완료 · {username or user_id}"}
