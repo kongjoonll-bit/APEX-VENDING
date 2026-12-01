@@ -1256,9 +1256,9 @@ class VendingBot(commands.Bot):
             pass
 
     async def get_charge_log_channel(self):
-        """입금/충전 로그 채널 반환 (입금로그 → 충전로그 → 관리자 순)"""
-        cid = (db.get_setting('deposit_log_channel_id', '')
-               or db.get_setting('charge_log_channel_id', '')
+        """충전 승인 요청 채널 (충전로그 → 입금로그 → 관리자 순)"""
+        cid = (db.get_setting('charge_log_channel_id', '')
+               or db.get_setting('deposit_log_channel_id', '')
                or db.get_setting('admin_channel_id', ''))
         if not cid:
             return None, "충전로그 채널이 설정되지 않았습니다.\n대시보드 설정에서 **충전로그 채널 ID**를 저장하세요."
@@ -3455,6 +3455,7 @@ class ChargeApproveView(discord.ui.View):
         # 유저에게 DM 알림
         try:
             _files = []
+            _png = None
             if approve:
                 _stamp = kst_now().strftime('%Y.%m.%d %H:%M')
                 embed = discord.Embed(
@@ -3487,6 +3488,25 @@ class ChargeApproveView(discord.ui.View):
                     color=brand_color('error')
                 )
             await interaction.client.send_dm(req['user_id'], embed=embed, files=(_files or None))
+
+            # 관리자 확인용: 입금로그 채널에도 동일 카드 게시
+            try:
+                _dlog = str(db.get_setting('deposit_log_channel_id', '') or '').strip()
+                if approve and _dlog.isdigit():
+                    _dch = interaction.client.get_channel(int(_dlog))
+                    if _dch is None:
+                        try:
+                            _dch = await interaction.client.fetch_channel(int(_dlog))
+                        except Exception:
+                            _dch = None
+                    if _dch is not None:
+                        _files2 = []
+                        if _png:
+                            _files2.append(discord.File(io.BytesIO(_png), filename='charge-complete.png'))
+                        await _dch.send(embed=embed, files=(_files2 or None))
+                        logger.info(f"[충전승인] 입금로그 채널({_dlog}) 게시 완료")
+            except Exception as _e2:
+                logger.warning(f"[충전승인] 입금로그 채널 게시 실패: {_e2}")
         except Exception as e:
             logger.error(f"[충전승인] DM 알림 실패: {e}")
 

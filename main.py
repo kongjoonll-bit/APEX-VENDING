@@ -585,6 +585,39 @@ def _charge_card_png(amount, depositor, balance, username, when=None, topup_id=N
     return _charge_card_png_fallback(amount, depositor, balance, username, when, topup_id)
 
 
+def send_channel_with_file(channel_id, png_bytes, embed_dict=None, filename='charge-complete.png', content=None):
+    """채널에 이미지 + 임베드 전송 (이벤트 루프 불필요)"""
+    try:
+        import json as _json
+        cid = str(channel_id or '').strip()
+        if not cid.isdigit():
+            return False
+        if png_bytes is None:
+            payload = {'content': content or ''}
+            if embed_dict:
+                payload['embeds'] = [embed_dict]
+            r = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                              headers=_discord_headers(), json=payload, timeout=20)
+            return r.status_code in (200, 201)
+        payload = {'content': content or '',
+                   'attachments': [{'id': 0, 'filename': filename}]}
+        if embed_dict:
+            payload['embeds'] = [embed_dict]
+        r = requests.post(
+            f'https://discord.com/api/v10/channels/{cid}/messages',
+            headers=_discord_headers(json_body=False),
+            data={'payload_json': _json.dumps(payload, ensure_ascii=False)},
+            files={'files[0]': (filename, png_bytes, 'image/png')},
+            timeout=30)
+        if r.status_code in (200, 201):
+            return True
+        logger.warning(f"[알림채널] 전송 실패 {r.status_code}: {r.text[:200]}")
+        return False
+    except Exception as e:
+        logger.error(f"[알림채널] 전송 오류: {e}")
+        return False
+
+
 def notify_charge_complete(user_id, username, amount, depositor, balance, topup_id=None):
     """자동충전 완료 DM: 이미지 카드 + 임베드 (이벤트 루프 불필요)"""
     _stamp = _kst_now().strftime('%Y.%m.%d %H:%M')
@@ -621,6 +654,21 @@ def notify_charge_complete(user_id, username, amount, depositor, balance, topup_
     if not ok and png:
         # 임베드+첨부 동시 전송 실패 → 이미지 파일 단독 전송
         ok = send_dm_with_file(user_id, png, embed_dict=None, filename='charge-complete.png')
+
+    # 관리자 확인용: 입금로그 채널에도 동일 카드 게시 (누가 얼마 충전했는지)
+    try:
+        admin_cid = (db.get_setting('deposit_log_channel_id', '') or '').strip()
+        if admin_cid.isdigit():
+            _admin_embed = dict(embed)
+            _admin_embed['author'] = {'name': f"APEX VENDING · 충전 완료 · {username or user_id}"}
+            if png:
+                _admin_embed['image'] = {'url': 'attachment://charge-complete.png'}
+            _admin_ok = send_channel_with_file(admin_cid, png, embed_dict=_admin_embed,
+                                               filename='charge-complete.png')
+            logger.info(f"[충전DM] 관리자 채널({admin_cid}) 게시={_admin_ok}")
+    except Exception as _ae:
+        logger.warning(f"[충전DM] 관리자 채널 전송 실패: {_ae}")
+
     logger.info(f"[충전DM] user={user_id} amount={int(amount):,} image={bool(png)} sent={ok}")
     return ok
 
