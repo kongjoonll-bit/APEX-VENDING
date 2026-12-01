@@ -304,7 +304,7 @@ def card_image_enabled():
 
 
 async def render_purchase_card(product_name, category, amount, buyer, order_id, user_id,
-                               discount=0, description='', tier_name='', discount_rate=0):
+                               discount=0, description='', tier_name='', discount_rate=0, quantity=1):
     '''구매 완료 카드 PNG bytes (실패 시 None → 임베드 폴백)'''
     if not card_image_enabled():
         return None
@@ -323,7 +323,7 @@ async def render_purchase_card(product_name, category, amount, buyer, order_id, 
             category=category,
             amount=amount,
             buyer=buyer,
-            quantity=1,
+            quantity=quantity,
             discount=discount,
             order_id=order_id,
             user_id=user_id,
@@ -3509,31 +3509,52 @@ class BuyButton(discord.ui.Button):
                 f"-# 할인 쿠폰을 사용하면 할인된 금액으로 결제할 수 있습니다."
             )
 
-        # Confirm purchase
-        desc_line = product_desc(self.product, 120)
+        # 수량 입력 모달 → 확인
+        await interaction.response.send_modal(QuantityModal(self.product))
+
+
+class QuantityModal(discord.ui.Modal):
+    """구매 수량 입력 모달 (1~30개)"""
+    def __init__(self, product):
+        super().__init__(title=f"구매 수량 · {product['name'][:16]}")
+        self.product = product
+        self.qty = ui.TextInput(
+            label="구매할 수량",
+            style=discord.TextStyle.short,
+            placeholder="1",
+            default="1",
+            min_length=1,
+            max_length=2)
+        self.add_item(self.qty)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            q = int(str(self.qty.value).strip() or '1')
+        except ValueError:
+            q = 1
+        q = max(1, min(30, q))
+        price = self.product.get('price') or 0
+        view = ConfirmBuyView(self.product, quantity=q)
         await interaction.response.send_message(
-            f"**{self.product['name']}** - {price:,}포인트\n"
-            + (f"{desc_line}\n" if desc_line else "")
-            + f"\n구매를 진행하시겠습니까?\n"
-            f"쿠폰이 있다면 **쿠폰 사용** 버튼을 눌러 할인받으세요! (없으면 바로 구매 확정){note}",
-            view=ConfirmBuyView(self.product),
-            ephemeral=True
-        )
+            f"**{self.product['name']}** × **{q}개**\n"
+            f"정가 {int(price) * q:,}P · 아래에서 쿠폰/확인을 진행하세요.",
+            view=view, ephemeral=True)
 
 
 class ConfirmBuyView(discord.ui.View):
     """Confirm purchase view (쿠폰 할인 지원)"""
-    def __init__(self, product, coupon=None):
+    def __init__(self, product, coupon=None, quantity=1):
         super().__init__(timeout=60)
         self.product = product
         self.coupon = coupon
-        self.add_item(ConfirmBuyButton(product, confirm=True, row=0, coupon=coupon))
-        self.add_item(CouponApplyButton(product, row=0))
+        self.quantity = max(1, int(quantity or 1))
+        self.add_item(ConfirmBuyButton(product, confirm=True, row=0, coupon=coupon, quantity=self.quantity))
+        self.add_item(CouponApplyButton(product, row=0, quantity=self.quantity))
         self.add_item(ConfirmBuyButton(product, confirm=False, row=0))
 
 
 class ConfirmBuyButton(discord.ui.Button):
-    def __init__(self, product, confirm=True, row=0, coupon=None):
+    def __init__(self, product, confirm=True, row=0, coupon=None, quantity=1):
         if confirm:
             super().__init__(
                 label="구매 확정",
@@ -3551,9 +3572,10 @@ class ConfirmBuyButton(discord.ui.Button):
         self.product = product
         self.is_confirm = confirm
         self.coupon = coupon
+        self.quantity = max(1, int(quantity or 1))
     
-    def get_final_price(self, user_id=None):
-        """누적구매 티어 할인 + 쿠폰 할인이 적용된 최종 가격"""
+    def get_unit_price(self, user_id=None):
+        """1개당 티어 할인 적용 가격 (쿠폰 제외)"""
         price = self.product['price']
         try:
             rate = db.get_tier_discount(user_id) if user_id else 0
@@ -3561,9 +3583,14 @@ class ConfirmBuyButton(discord.ui.Button):
                 price = max(0, round(price * (100 - rate) / 100))
         except Exception:
             pass
-        if self.coupon:
-            price = max(0, price - self.coupon['discount_amount'])
         return price
+
+    def get_final_price(self, user_id=None):
+        """전체 수량 기준 최종 결제 금액 (티어 할인 × 수량, 쿠폰 1회 차감)"""
+        total = self.get_unit_price(user_id) * self.quantity
+        if self.coupon:
+            total = max(0, total - self.coupon['discount_amount'])
+        return total
     
     async def callback(self, interaction: discord.Interaction):
         if not self.is_confirm:
@@ -3585,8 +3612,10 @@ class ConfirmBuyButton(discord.ui.Button):
             return
         
         stock = db.count_available_keys(self.product['id'])
-        if stock <= 0:
-            await interaction.response.edit_message(content=NO_STOCK_TEXT, embed=None, view=None)
+        if stock < self.quantity:
+            msg = (NO_STOCK_TEXT if stock <= 0
+                   else f"재고가 부족합니다. (요청 **{self.quantity}개** · 남은 재고 **{stock}개**)")
+            await interaction.response.edit_message(content=msg, embed=None, view=None)
             return
         
         # Deduct balance (쿠폰 할인 적용)
@@ -3596,7 +3625,7 @@ class ConfirmBuyButton(discord.ui.Button):
                 str(interaction.user.id),
                 final_price,
                 trans_type='purchase',
-                description=f"{self.product['name']} 구매{coupon_desc}"
+                description=f"{self.product['name']} x{self.quantity} 구매{coupon_desc}"
             )
 
             if not success:
@@ -3612,21 +3641,31 @@ class ConfirmBuyButton(discord.ui.Button):
             final_price
         )
         
-        # Get key and complete
-        key = db.get_available_key(self.product['id'])
-        if not key:
+        # Get keys and complete (수량만큼 반복 지급)
+        key = None
+        keys = []
+        for _ in range(self.quantity):
+            _k = db.get_available_key(self.product['id'])
+            if not _k:
+                break
+            conn = db.get_conn()
+            c = conn.cursor()
+            c.execute('UPDATE keys SET used=1, order_id=? WHERE id=?', (order_id, _k['id']))
+            conn.commit()
+            conn.close()
+            keys.append(_k)
+        if not keys:
             # Refund
             db.add_balance(str(interaction.user.id), interaction.user.name, final_price, 'refund', '재고 소진 환불')
             db.update_order_status(order_id, 'cancelled')
             await interaction.response.edit_message(content="재고가 소진되어 환불되었습니다.", embed=None, view=None)
             return
-        
-        conn = db.get_conn()
-        c = conn.cursor()
-        c.execute('UPDATE keys SET used=1, order_id=? WHERE id=?', (order_id, key['id']))
-        conn.commit()
-        conn.close()
-        
+        if len(keys) < self.quantity:
+            refund = int(final_price * (self.quantity - len(keys)) / self.quantity)
+            if refund > 0:
+                db.add_balance(str(interaction.user.id), interaction.user.name, refund, 'refund',
+                               f'재고 부족 부분 환불 ({len(keys)}/{self.quantity}개 지급)')
+        key = keys[0]
         db.update_order_status(order_id, 'completed', key_id=key['id'])
         
         # 쿠폰 사용 처리 (사용 횟수 +1)
@@ -3638,7 +3677,7 @@ class ConfirmBuyButton(discord.ui.Button):
         dm_desc = db.get_setting('purchase_dm_desc', '**{product}** 구매가 완료되었습니다!')
         dm_footer = db.get_setting('purchase_dm_footer', BRAND_FOOTER)
 
-        discount_value = self.coupon['discount_amount'] if self.coupon else 0
+        base_total = int(self.product.get('price') or 0) * self.quantity
         card_png = await render_purchase_card(
             self.product['name'],
             self.product.get('category', ''),
@@ -3646,9 +3685,9 @@ class ConfirmBuyButton(discord.ui.Button):
             interaction.user.display_name,
             order_id,
             interaction.user.id,
-            discount=max(int(discount_value or 0),
-                         max(0, int(self.product.get('price') or 0) - int(final_price))),
+            discount=max(0, base_total - int(final_price)),
             description=self.product.get('description', ''),
+            quantity=self.quantity,
         )
 
         files = []
@@ -3664,7 +3703,8 @@ class ConfirmBuyButton(discord.ui.Button):
                 color=brand_color('success')
             )
             embed.add_field(name="▸ 주문번호", value=f"`#{order_id}`", inline=True)
-            embed.add_field(name="▸ 상품", value=self.product['name'], inline=True)
+            embed.add_field(name="▸ 상품", value=f"{self.product['name']} × {self.quantity}", inline=True)
+            embed.add_field(name="▸ 수량", value=f"{self.quantity}개", inline=True)
             if self.coupon:
                 embed.add_field(name="▸ 원래 가격", value=f"{self.product['price']:,}P", inline=True)
                 embed.add_field(name=f"▸ 할인 ({self.coupon['code']})", value=f"-{self.coupon['discount_amount']:,}P", inline=True)
@@ -3796,7 +3836,7 @@ class ConfirmBuyButton(discord.ui.Button):
 
 class CouponApplyButton(discord.ui.Button):
     """구매 확인창에서 쿠폰 코드 입력 버튼"""
-    def __init__(self, product, row=0):
+    def __init__(self, product, row=0, quantity=1):
         super().__init__(
             label="쿠폰 사용",
             style=discord.ButtonStyle.primary,
@@ -3804,16 +3844,18 @@ class CouponApplyButton(discord.ui.Button):
             row=row
         )
         self.product = product
+        self.quantity = max(1, int(quantity or 1))
     
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(CouponModal(self.product))
+        await interaction.response.send_modal(CouponModal(self.product, self.quantity))
 
 
 class CouponModal(discord.ui.Modal):
     """쿠폰 코드 입력 모달 - 유효한 쿠폰이면 할인 적용된 구매창으로 갱신"""
-    def __init__(self, product):
+    def __init__(self, product, quantity=1):
         super().__init__(title="할인 쿠폰 입력")
         self.product = product
+        self.quantity = max(1, int(quantity or 1))
         
         self.code = discord.ui.TextInput(
             label="쿠폰 코드",
@@ -3856,7 +3898,7 @@ class CouponModal(discord.ui.Modal):
         else:
             content += "\n구매를 진행하시겠습니까?"
 
-        await interaction.response.edit_message(content=content, view=ConfirmBuyView(self.product, coupon))
+        await interaction.response.edit_message(content=content, view=ConfirmBuyView(self.product, coupon, quantity=self.quantity))
 
 
 class BulkPointsConfirmView(discord.ui.View):
