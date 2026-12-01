@@ -1625,6 +1625,89 @@ def get_insights():
     except Exception:
         out['hourly'] = []
 
+    # 14일 일별 매출 추이
+    try:
+        c.execute(f"SELECT date(created_at,'+9 hours') AS d, COALESCE(SUM(amount),0) AS rev, "
+                  f"COUNT(*) AS n FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"AND date(created_at,'+9 hours') >= date('now','+9 hours','-13 day') "
+                  f"GROUP BY d ORDER BY d")
+        rows = {r['d']: (int(r['rev']), int(r['n'])) for r in c.fetchall()}
+        from datetime import datetime as _dtm, timedelta as _td
+        base = _dtm.utcnow() + _td(hours=9)
+        series = []
+        for i in range(13, -1, -1):
+            day = (base - _td(days=i)).strftime('%Y-%m-%d')
+            rev, n = rows.get(day, (0, 0))
+            series.append({'date': day, 'label': day[5:], 'revenue': rev, 'orders': n})
+        out['daily14'] = series
+    except Exception:
+        out['daily14'] = []
+
+    # 요일별 매출 (7일)
+    try:
+        c.execute(f"SELECT strftime('%w', datetime(created_at,'+9 hours')) AS w, "
+                  f"COALESCE(SUM(amount),0) AS rev FROM orders "
+                  f"WHERE {OK} AND {ADMIN_EXCL} AND date(created_at,'+9 hours') >= date('now','+9 hours','-27 day') "
+                  f"GROUP BY w")
+        mp = {int(r['w']): int(r['rev']) for r in c.fetchall() if r['w'] is not None}
+        names = ['일', '월', '화', '수', '목', '금', '토']
+        out['weekday'] = [{'name': names[i], 'revenue': mp.get(i, 0)} for i in range(7)]
+    except Exception:
+        out['weekday'] = []
+
+    # 상품별 상세 (TOP 8)
+    try:
+        c.execute(f"SELECT product_name, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"GROUP BY product_name ORDER BY rev DESC LIMIT 8")
+        out['products'] = [{'name': r['product_name'], 'count': int(r['cnt']),
+                            'revenue': int(r['rev'])} for r in c.fetchall()]
+    except Exception:
+        out['products'] = []
+
+    # 핵심 지표: 객단가 / 신규비중 / 전환율
+    try:
+        out['avg_order'] = int(week_rev / week_cnt) if week_cnt else 0
+    except Exception:
+        out['avg_order'] = 0
+    try:
+        c.execute(f"SELECT COUNT(*) AS n FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"AND user_id IN (SELECT user_id FROM users "
+                  f"WHERE date(created_at,'+9 hours') >= date('now','+9 hours','-7 day')) "
+                  f"AND date(created_at,'+9 hours') >= date('now','+9 hours','-6 day')")
+        out['new_buyer_orders'] = int(c.fetchone()['n'] or 0)
+    except Exception:
+        out['new_buyer_orders'] = 0
+    try:
+        c.execute("SELECT COALESCE(SUM(amount),0) AS t FROM transactions "
+                  "WHERE type='charge' AND date(created_at,'+9 hours') >= date('now','+9 hours','-6 day')")
+        charged_7d = int(c.fetchone()['t'] or 0)
+        out['charged_7d'] = charged_7d
+        out['conversion'] = round(week_rev / charged_7d * 100, 1) if charged_7d else 0
+    except Exception:
+        out['charged_7d'] = 0
+        out['conversion'] = 0
+
+    # 쿠키 유효성 / 재고 요약
+    try:
+        out['cookie_stats'] = db_count_cookie_status() if 'db_count_cookie_status' in globals() else count_cookie_status()
+    except Exception:
+        try:
+            out['cookie_stats'] = count_cookie_status()
+        except Exception:
+            out['cookie_stats'] = {}
+    try:
+        c.execute("SELECT id FROM products WHERE active=1")
+        ids = [r['id'] for r in c.fetchall()]
+        total_stock = 0
+        for pid in ids:
+            c.execute("SELECT COUNT(*) AS n FROM keys WHERE product_id=? AND IFNULL(used,0)=0 "
+                      "AND IFNULL(invalid,0)=0", (pid,))
+            total_stock += int(c.fetchone()['n'] or 0)
+        out['stock_summary'] = {'products': len(ids), 'sellable': total_stock}
+    except Exception:
+        out['stock_summary'] = {'products': 0, 'sellable': 0}
+
     conn.close()
 
     parts = []

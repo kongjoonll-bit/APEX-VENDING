@@ -736,7 +736,23 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
         .apexBar>i{display:block;height:100%;background:linear-gradient(90deg,#3AD6A5,#23b98c)}
         .apexHour{display:flex;align-items:flex-end;gap:2px;height:56px}
         .apexHour>i{flex:1;background:linear-gradient(180deg,#3AD6A5,rgba(58,214,165,.18));border-radius:2px;min-height:2px}
-        @media(max-width:820px){.apexKpiGrid{grid-template-columns:repeat(2,1fr)}.apexKpi .v{font-size:19px}}
+        .apexCols{display:flex;align-items:flex-end;gap:6px;height:150px;overflow-x:auto;padding-bottom:2px}
+        .apexCol{flex:1 0 42px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+        .apexColV{font-size:9.5px;color:#8b96a8;margin-bottom:3px;white-space:nowrap}
+        .apexColBar{width:100%;background:linear-gradient(180deg,#3AD6A5,rgba(58,214,165,.15));border-radius:4px 4px 2px 2px;min-height:2px}
+        .apexColL{font-size:9.5px;color:#8b96a8;margin-top:4px}
+        .apexAxis{display:flex;justify-content:space-between;font-size:10px;color:#8b96a8;margin-top:6px}
+        .apexBarRow{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px}
+        .apexBarRow .lbl{flex:0 0 42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .apexBarRow .bar{flex:1;height:8px;border-radius:99px;background:rgba(148,163,184,.14);overflow:hidden}
+        .apexBarRow .bar>i{display:block;height:100%;background:linear-gradient(90deg,#3AD6A5,#23b98c)}
+        .apexBarRow .val{flex:0 0 auto;font-size:11.5px;color:#8b96a8}
+        @media(max-width:820px){.apexKpiGrid{grid-template-columns:repeat(2,1fr)}.apexKpi .v{font-size:19px}
+          .apexCols{height:120px}.apexCol{flex:1 0 34px}
+          .apexDetailGrid{grid-template-columns:1fr!important}
+          .apexBox{padding:13px!important}
+          .apexBarRow .lbl{flex:0 0 38%;font-size:11.5px}
+          .apexBarRow .val{font-size:10.5px}}
         </style>
 
             <div class="stats-grid">
@@ -1569,22 +1585,69 @@ async function apexLoadInsights(){
     box.innerHTML=kpis.map(function(k){
       return '<div class="apexKpi '+k[3]+'"><div class="k">'+k[0]+'</div><div class="v">'+k[1]+'</div><div class="s">'+k[2]+'</div></div>';
     }).join('');
-    var top=(i.top_products||[]).map(function(p,idx){
-      return '<div class="apexRow"><span>'+(idx+1)+'. '+p.name+'</span><span><b>'+p.count+'건</b> · '+apexFmt(p.revenue)+'원</span></div>';
-    }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
-    var low=(i.low_stock||[]).map(function(p){
-      return '<div class="apexRow"><span>'+p.name+'</span><span style="color:'+(p.stock<=0?'#ef4444':'#e6b64a')+'">'+(p.stock<=0?'품절':p.stock+'개')+'</span></div>';
-    }).join('')||'<div class="apexRow" style="color:#3AD6A5">재고 충분</div>';
-    var maxH=1; (i.hourly||[]).forEach(function(h){ if(h.revenue>maxH) maxH=h.revenue; });
-    var bars=(i.hourly||[]).map(function(h){
-      var pct=Math.max(2,Math.round(h.revenue/maxH*100));
-      return '<i title="'+h.hour+'시 · '+apexFmt(h.revenue)+'원" style="height:'+pct+'%"></i>';
-    }).join('');
-    document.getElementById('apexDetail').innerHTML=
-      '<div class="apexBox"><h4>🔥 인기 상품 TOP5</h4>'+top+'</div>'+
-      '<div class="apexBox"><h4>⚠️ 재고 소진 임박</h4>'+low+'</div>'+
-      '<div class="apexBox"><h4>⏰ 시간대별 매출 (최근 7일)</h4><div class="apexHour">'+bars+'</div>'+
-      '<div style="display:flex;justify-content:space-between;font-size:11px;color:#8b96a8;margin-top:6px"><span>0시</span><span>12시</span><span>23시</span></div></div>';
+    /* ===== 상세 지표 그리드 ===== */
+    function metric(k,v,s,c){ return '<div class="apexKpi '+(c||'')+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'; }
+    var st=i.stock_summary||{}, ck=i.cookie_stats||{};
+    document.getElementById('apexDetail').innerHTML =
+      /* 매출 추이 14일 */
+      '<div class="apexBox" style="grid-column:1/-1"><h4>📈 매출 추이 · 최근 14일</h4>'+
+        (function(){
+          var d=i.daily14||[]; if(!d.length) return '<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+          var mx=1; d.forEach(function(x){ if(x.revenue>mx) mx=x.revenue; });
+          var cols=d.map(function(x){
+            var h=Math.max(2,Math.round(x.revenue/mx*100));
+            return '<div class="apexCol" title="'+x.date+' · '+apexFmt(x.revenue)+'원 / '+x.orders+'건">'+
+                     '<div class="apexColV">'+(x.revenue?apexFmt(x.revenue):'')+'</div>'+
+                     '<div class="apexColBar" style="height:'+h+'%"></div>'+
+                     '<div class="apexColL">'+x.label+'</div></div>';
+          }).join('');
+          return '<div class="apexCols">'+cols+'</div>';
+        })()+'</div>'+
+      /* 시간대 + 요일 */
+      '<div class="apexBox"><h4>⏰ 시간대별 매출 (7일)</h4>'+(function(){
+          var h=i.hourly||[], mx=1; h.forEach(function(x){ if(x.revenue>mx) mx=x.revenue; });
+          return '<div class="apexHour">'+h.map(function(x){
+            return '<i title="'+x.hour+'시 · '+apexFmt(x.revenue)+'원" style="height:'+
+              Math.max(2,Math.round(x.revenue/mx*100))+'%"></i>'; }).join('')+'</div>'+
+            '<div class="apexAxis"><span>0시</span><span>6시</span><span>12시</span><span>18시</span><span>23시</span></div>';
+        })()+'</div>'+
+      '<div class="apexBox"><h4>📅 요일별 매출 (4주)</h4>'+(function(){
+          var w=i.weekday||[]; var mx=1; w.forEach(function(x){ if(x.revenue>mx) mx=x.revenue; });
+          return w.map(function(x){
+            return '<div class="apexBarRow"><span class="lbl">'+x.name+'</span>'+
+              '<span class="bar"><i style="width:'+Math.round(x.revenue/mx*100)+'%"></i></span>'+
+              '<span class="val">'+apexFmt(x.revenue)+'</span></div>';
+          }).join('');
+        })()+'</div>'+
+      /* 상품 상세 */
+      '<div class="apexBox"><h4>🍪 상품별 매출 TOP8</h4>'+(function(){
+          var p=i.products||[]; if(!p.length) return '<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+          var mx=1; p.forEach(function(x){ if(x.revenue>mx) mx=x.revenue; });
+          return p.map(function(x,idx){
+            return '<div class="apexBarRow"><span class="lbl" title="'+x.name+'">'+(idx+1)+'. '+x.name+'</span>'+
+              '<span class="bar"><i style="width:'+Math.round(x.revenue/mx*100)+'%"></i></span>'+
+              '<span class="val">'+x.count+'건 · '+apexFmt(x.revenue)+'</span></div>';
+          }).join('');
+        })()+'</div>'+
+      /* 재고/쿠키 */
+      '<div class="apexBox"><h4>📦 재고 & 쿠키 상태</h4>'+
+        '<div class="apexRow"><span>판매중 상품</span><b>'+(st.products||0)+'종</b></div>'+
+        '<div class="apexRow"><span>판매가능 재고</span><b>'+(st.sellable||0)+'개</b></div>'+
+        '<div class="apexRow"><span>쿠키 유효</span><b style="color:#3AD6A5">'+(ck.valid||0)+'</b></div>'+
+        '<div class="apexRow"><span>쿠키 무효</span><b style="color:#ef4444">'+(ck.invalid||0)+'</b></div>'+
+        '<div class="apexRow"><span>검사 대기</span><b style="color:#e6b64a">'+(ck.unchecked||0)+'</b></div>'+
+        '<div class="apexRow"><span>품절 임박</span><b>'+(i.low_stock||[]).length+'건</b></div></div>'+
+      /* 품절 임박 */
+      '<div class="apexBox"><h4>⚠️ 품절 임박 상품</h4>'+((i.low_stock||[]).map(function(p){
+          return '<div class="apexRow"><span>'+p.name+'</span><span style="color:'+(p.stock<=0?'#ef4444':'#e6b64a')+'">'+
+            (p.stock<=0?'품절':p.stock+'개')+'</span></div>';
+        }).join('')||'<div class="apexRow" style="color:#3AD6A5">재고 충분</div>')+'</div>';
+
+    /* 핵심 지표 추가 카드 */
+    document.getElementById('apexKpi').innerHTML +=
+      metric('객단가', apexFmt(i.avg_order||0)+'원', '최근 7일 평균', '')+
+      metric('충전→구매 전환', (i.conversion||0)+'%', apexFmt(i.charged_7d||0)+'원 충전 대비', '')+
+      metric('신규 구매 주문', (i.new_buyer_orders||0)+'건', '최근 7일', '');
   }catch(e){
     document.getElementById('apexSummaryText').textContent='인사이트 로드 실패: '+e.message;
   }
@@ -1644,6 +1707,13 @@ document.addEventListener('DOMContentLoaded', function(){
     }catch(e){ alert('실패: '+e.message); }
   }
   window.apexRecheck=apexRecheck;
+  function apexAddKey(){
+    if(typeof openKeyFileModal==='function'){ openKeyFileModal(); return; }
+    if(typeof openKeyModal==='function'){ openKeyModal(); return; }
+    var tab=document.querySelector('#tab-keys'); if(tab){ tab.click && tab.click(); }
+    alert('재고 관리 탭에서 "파일 추가"를 이용해 주세요.');
+  }
+  window.apexAddKey=apexAddKey;
   var firstTab=document.querySelector('.tab-content');
   if(firstTab && !document.getElementById('apexQuick')){
     var qb=document.createElement('div');
@@ -1654,6 +1724,7 @@ document.addEventListener('DOMContentLoaded', function(){
     qb.innerHTML='<span style="font-size:11.5px;color:#8b96a8;font-weight:800;letter-spacing:.04em">빠른 실행</span>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'board\',this)"><i class="fas fa-rotate"></i> 재고보드</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexRecheck()"><i class="fas fa-key"></i> 쿠키 재검사</button>'+
+      '<button class="btn btn-secondary btn-sm" onclick="apexAddKey()"><i class="fas fa-file-arrow-up"></i> 쿠키 파일 추가</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'backup\',this)"><i class="fas fa-database"></i> DB 백업</button>'+
       '<button class="btn btn-secondary btn-sm" onclick="apexSys(\'chargetest\',this)"><i class="fas fa-bell"></i> 충전알림 테스트</button>';
     firstTab.parentNode.insertBefore(qb, firstTab);
