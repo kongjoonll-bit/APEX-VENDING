@@ -1642,6 +1642,104 @@ def get_insights():
     return out
 
 
+def log_action(actor, action, detail=''):
+    """관리자 감사 로그 기록"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute('''CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor TEXT, action TEXT, detail TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
+        c.execute('INSERT INTO audit_logs (actor, action, detail) VALUES (?,?,?)',
+                  (str(actor or ''), str(action or '')[:80], str(detail or '')[:500]))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
+
+
+def get_audit_logs(limit=100):
+    """감사 로그 최근 N건"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute('''CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor TEXT, action TEXT, detail TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)''')
+        c.execute('SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?', (int(limit),))
+        rows = [dict(r) for r in c.fetchall()]
+        conn.close()
+        return rows
+    except Exception:
+        return []
+
+
+def approve_charge_requests(ids, approve=True, actor=''):
+    """충전 요청 일괄 승인/거절 → (성공건수, 실패건수)"""
+    ok = fail = 0
+    for rid in ids or []:
+        try:
+            conn = get_conn()
+            c = conn.cursor()
+            c.execute("SELECT * FROM charge_requests WHERE id=? AND status='pending'", (int(rid),))
+            req = c.fetchone()
+            conn.close()
+            if not req:
+                fail += 1
+                continue
+            req = dict(req)
+            if approve:
+                new_balance = add_balance(
+                    req['user_id'], req['username'], int(req['amount']),
+                    trans_type='charge',
+                    description=f"관리자 일괄 승인 ({actor or 'admin'}, {int(req['amount']):,}원)")
+                complete_charge_request(req['id'])
+                try:
+                    conn = get_conn()
+                    c = conn.cursor()
+                    c.execute("UPDATE charge_requests SET decided_by=? WHERE id=?",
+                              (str(actor or ''), req['id']))
+                    conn.commit()
+                    conn.close()
+                except Exception:
+                    pass
+                log_action(actor, '충전 일괄 승인',
+                           f"#{req['id']} {req['username']} {int(req['amount']):,}원 → 잔액 {new_balance:,}P")
+            else:
+                cancel_charge_request(req['id'])
+                log_action(actor, '충전 일괄 거절', f"#{req['id']} {req['username']}")
+            ok += 1
+        except Exception:
+            fail += 1
+    return ok, fail
+
+
+def get_today_summary():
+    """오늘 요약 (매출/충전/가입/주문건수) — KST 기준"""
+    out = {'revenue': 0, 'orders': 0, 'charged': 0, 'new_users': 0}
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute("SELECT COALESCE(SUM(amount),0) AS t, COUNT(*) AS n FROM orders "
+                  "WHERE status IN ('completed','confirmed') "
+                  "AND date(created_at,'+9 hours') = date('now','+9 hours') "
+                  "AND user_id NOT IN (SELECT user_id FROM admins)")
+        r = c.fetchone()
+        out['revenue'], out['orders'] = int(r['t'] or 0), int(r['n'] or 0)
+        c.execute("SELECT COALESCE(SUM(amount),0) AS t FROM transactions "
+                  "WHERE type='charge' AND date(created_at,'+9 hours') = date('now','+9 hours')")
+        out['charged'] = int(c.fetchone()['t'] or 0)
+        c.execute("SELECT COUNT(*) AS n FROM users WHERE date(created_at,'+9 hours') = date('now','+9 hours')")
+        out['new_users'] = int(c.fetchone()['n'] or 0)
+        conn.close()
+    except Exception:
+        pass
+    return out
+
+
 def count_sellable_keys(product_id):
     """판매 가능 재고 수 (사용 안 됨 + 무효 아님) — 쿠키 검사 전이라도 집계"""
     try:

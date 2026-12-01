@@ -1496,6 +1496,43 @@ def api_search():
     return jsonify(out)
 
 
+@app.route('/api/audit-log', methods=['GET'])
+@login_required
+def api_audit_log():
+    try:
+        return jsonify({'success': True, 'logs': db.get_audit_logs(int(request.args.get('limit', 100)))})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/charges/bulk', methods=['POST'])
+@login_required
+def api_charges_bulk():
+    """충전 요청 일괄 승인/거절 {ids:[..], approve:true}"""
+    try:
+        data = request.get_json(silent=True) or {}
+        ids = data.get('ids') or []
+        approve = bool(data.get('approve', True))
+        if not ids:
+            return jsonify({'success': False, 'error': '선택된 요청이 없습니다.'}), 400
+        actor = session.get('username') or session.get('user') or 'admin'
+        ok, fail = db.approve_charge_requests(ids, approve=approve, actor=actor)
+        return jsonify({'success': True, 'approved': ok, 'failed': fail,
+                        'message': f"{'승인' if approve else '거절'} {ok}건 · 실패 {fail}건"})
+    except Exception as e:
+        logger.error(f"[충전 일괄] 실패: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/summary/today', methods=['GET'])
+@login_required
+def api_summary_today():
+    try:
+        return jsonify({'success': True, 'summary': db.get_today_summary()})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/notify/charge-test', methods=['POST'])
 @login_required
 def api_charge_notify_test():

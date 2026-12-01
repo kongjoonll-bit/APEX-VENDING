@@ -561,6 +561,42 @@ class VendingBot(commands.Bot):
         except Exception as e:
             logger.warning(f"[JOIN] 역할 지급 실패: {e}")
 
+    async def daily_summary_loop(self):
+        """매일 23:50(KST) 오늘 요약 → 관리자 채널"""
+        await self.wait_until_ready()
+        done_day = None
+        while not self.is_closed():
+            try:
+                now = kst_now()
+                today = now.strftime('%Y-%m-%d')
+                if now.strftime('%H:%M') >= '23:50' and done_day != today:
+                    done_day = today
+                    if str(db.get_setting('daily_summary_enabled', 'true')).lower() == 'true':
+                        s = db.get_today_summary()
+                        cid = str(db.get_setting('admin_channel_id', '') or '').strip()
+                        if cid.isdigit():
+                            ch = self.get_channel(int(cid))
+                            if ch is None:
+                                try:
+                                    ch = await self.fetch_channel(int(cid))
+                                except Exception:
+                                    ch = None
+                            if ch is not None:
+                                e = discord.Embed(
+                                    title="오늘의 운영 요약",
+                                    description=f"-# {now.strftime('%Y.%m.%d')} (KST 기준)",
+                                    color=brand_color('main'))
+                                e.add_field(name="▸ 매출", value=f"**{s['revenue']:,}원**", inline=True)
+                                e.add_field(name="▸ 주문", value=f"**{s['orders']}건**", inline=True)
+                                e.add_field(name="▸ 충전", value=f"**{s['charged']:,}원**", inline=True)
+                                e.add_field(name="▸ 신규가입", value=f"**{s['new_users']}명**", inline=True)
+                                e.set_footer(text=brand_tag('DAILY'))
+                                await ch.send(embed=e)
+                                logger.info("[일일요약] 전송 완료")
+            except Exception as ex:
+                logger.warning(f"[일일요약] 실패: {ex}")
+            await asyncio.sleep(600)
+
     async def on_interaction(self, interaction):
         """members 인텐트 없이도 입장 역할 지급 (첫 상호작용 시 1회)
 
@@ -618,6 +654,10 @@ class VendingBot(commands.Bot):
         if not getattr(self, '_reminder_task_started', False):
             self._reminder_task_started = True
             self.loop.create_task(self.charge_reminder_loop())
+        # 오늘 요약 자동 전송 시작 (매일 23:50 KST)
+        if not getattr(self, '_daily_summary_started', False):
+            self._daily_summary_started = True
+            self.loop.create_task(self.daily_summary_loop())
         # 카드 렌더러 사전 준비 (첫 구매 시 폰트 다운로드 지연 방지)
         if not getattr(self, '_card_warm_started', False):
             self._card_warm_started = True
