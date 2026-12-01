@@ -412,7 +412,7 @@ class VendingBot(commands.Bot):
         #   (필요하면 환경변수로 켤 수 있음: ENABLE_MESSAGE_CONTENT_INTENT=true / ENABLE_MEMBERS_INTENT=true)
         intents = discord.Intents.default()
         intents.message_content = _env_flag('ENABLE_MESSAGE_CONTENT_INTENT')
-        intents.members = _env_flag('ENABLE_MEMBERS_INTENT', True)
+        intents.members = _env_flag('ENABLE_MEMBERS_INTENT')
         super().__init__(command_prefix='!', intents=intents)
         self.deposit_callback = None
         self.ready_event = asyncio.Event()
@@ -529,6 +529,39 @@ class VendingBot(commands.Bot):
                 logger.info(f"[JOIN] {member} → {role.name} 자동 지급")
         except Exception as e:
             logger.warning(f"[JOIN] 역할 지급 실패: {e}")
+
+    async def on_interaction(self, interaction):
+        """members 인텐트 없이도 입장 역할 지급 (첫 상호작용 시 1회)
+
+        - SERVER MEMBERS INTENT가 꺼져 있으면 on_member_join이 호출되지 않으므로,
+          유저가 자판기 버튼/명령을 처음 사용하는 순간 join_role_id를 부여한다.
+        """
+        try:
+            if not interaction.guild or not interaction.user or interaction.user.bot:
+                return
+            if getattr(self.intents, 'members', False):
+                return  # members 인텐트가 있으면 on_member_join이 처리
+            rid = (str(db.get_setting('join_role_id', '') or '').strip()
+                   or str(db.get_setting('purchase_role_id', '') or '').strip())
+            if not rid.isdigit():
+                return
+            member = interaction.user
+            if not isinstance(member, discord.Member):
+                return
+            role = interaction.guild.get_role(int(rid))
+            if not role or role in member.roles:
+                return
+            done = getattr(self, '_join_role_done', None)
+            if done is None:
+                done = set()
+                self._join_role_done = done
+            if member.id in done:
+                return
+            done.add(member.id)
+            await member.add_roles(role, reason="입장 역할 (첫 상호작용 자동 지급)")
+            logger.info(f"[JOIN] {member} → {role.name} (첫 상호작용 지급)")
+        except Exception as e:
+            logger.debug(f"[JOIN] 첫 상호작용 역할 지급 실패: {e}")
 
     async def on_ready(self):
         logger.info(f"Bot logged in as {self.user} (ID: {self.user.id})")
@@ -1693,17 +1726,9 @@ class VendingBot(commands.Bot):
                     "  → Privileged Gateway Intents 에서 'MESSAGE CONTENT INTENT' 와 "
                     "'SERVER MEMBERS INTENT' 를 ON 으로 저장한 뒤 다시 실행하세요."
                 )
-                # members 인텐트만 미승인인 경우: 끄고 재시도 (봇은 살림)
-                try:
-                    if getattr(self.intents, 'members', False):
-                        logger.warning("[봇] SERVER MEMBERS INTENT 미승인 → members 끄고 재시도 (입장 역할 비활성)")
-                        self.intents.members = False
-                        try:
-                            self.run(token)
-                        except Exception as e2:
-                            logger.error(f"Bot run error (members off): {e2}")
-                except Exception as e3:
-                    logger.error(f"Bot retry error: {e3}")
+                # 재시도는 하지 않는다 (이미 닫힌 세션 재사용 → Session is closed)
+                # 대신 members 없이 동작하고, 입장 역할은 '첫 상호작용 시 자동 지급'으로 대체된다.
+                logger.warning("[봇] SERVER MEMBERS INTENT 미승인 → 입장 역할은 첫 상호작용 시 자동 지급으로 대체됩니다.")
             except Exception as e:
                 logger.error(f"Bot run error: {e}")
         thread = threading.Thread(target=_run, daemon=True)
