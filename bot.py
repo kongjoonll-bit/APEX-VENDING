@@ -234,6 +234,11 @@ def _tier_table_png():
                fill=(int(24 + 46 * k), int(16 + 18 * k), int(52 + 70 * k)))
 
     def F(size, bold=False):
+        # card_render의 Pretendard 폰트 사용 (한글 깨짐 방지)
+        try:
+            return cards.font('bold' if bold else 'regular', size)
+        except Exception:
+            pass
         for n in (('malgunbd.ttf' if bold else 'malgun.ttf'), 'arialbd.ttf', 'arial.ttf',
                   'NotoSansKR-Bold.ttf', 'NotoSansKR-Regular.ttf',
                   'NanumGothic.ttf', 'DejaVuSans-Bold.ttf', 'DejaVuSans.ttf'):
@@ -3717,21 +3722,32 @@ class ConfirmBuyButton(discord.ui.Button):
             inline=False)
         embed.set_footer(text=dm_footer)
 
-        # 웹 전달 페이지 — 임베드 하나에 통합 (큰 제목 + 링크 + PIN)
+        # 웹 전달 페이지 — 수량만큼 개별 링크/PIN 생성
         try:
-            dl = await interaction.client._attach_delivery_link(
-                embed,
-                {'id': order_id, 'user_id': interaction.user.id,
-                 'product_name': self.product['name'], 'amount': final_price},
-                key)
-            if dl:
-                link, pin, guide = dl
+            order_info = {'id': order_id, 'user_id': interaction.user.id,
+                          'product_name': self.product['name'], 'amount': final_price}
+            entries = []
+            multi = len(keys) > 1
+            for idx, _k in enumerate(keys, start=1):
+                try:
+                    _dl = await interaction.client._attach_delivery_link(discord.Embed(), order_info, _k)
+                except Exception:
+                    _dl = None
+                if not _dl:
+                    continue
+                _link, _pin, _guide = _dl
+                if multi:
+                    entries.append(f"**{idx}.** [쿠키 {idx} 열기]({_link}) · PIN `{_pin}`")
+                else:
+                    entries.append(f"[▶ 쿠키 전달 페이지 열기]({_link})\n**PIN  {_pin}**")
+            if entries:
+                _base = (db.get_setting('dashboard_url', '') or '').strip().rstrip('/')
+                guide_url = f"{_base}/guide" if _base else "#"
                 embed.clear_fields()
                 embed.title = "🍪 쿠키 전달 페이지"
-                embed.description = (f"[▶ 쿠키 전달 페이지 열기]({link})\n"
-                                     f"**PIN  {pin}**\n"
-                                     f"[📖 사용법 가이드 보기]({guide})")
-                embed.add_field(name="상품", value=self.product['name'], inline=True)
+                embed.description = ("\n".join(entries) +
+                                     f"\n\n[📖 사용법 가이드 보기]({guide_url})")
+                embed.add_field(name="상품", value=f"{self.product['name']} × {len(keys)}", inline=True)
                 embed.add_field(name="결제", value=f"{final_price:,}P", inline=True)
                 embed.add_field(name="주문", value=f"#{order_id}", inline=True)
                 content = None
@@ -3745,11 +3761,13 @@ class ConfirmBuyButton(discord.ui.Button):
         new_balance = db.get_balance(str(interaction.user.id))
         
         discount_text = f"\n쿠폰 할인: -{self.coupon['discount_amount']:,}포인트 ({self.coupon['code']})" if self.coupon else ""
-        deliver_label = '🍪 쿠키는 DM 상단 링크에서 확인 (PIN 입력)'
+        deliver_label = ('🍪 쿠키는 DM 상단 링크에서 확인 (PIN 입력)'
+                         if len(keys) <= 1 else
+                         f'🍪 쿠키 {len(keys)}개 — DM 상단 링크 {len(keys)}개에서 각각 확인 (PIN 입력)')
         await interaction.response.edit_message(
             content=(
                 "**PURCHASE COMPLETE**\n\n"
-                f"> **상품** · {self.product['name']}\n"
+                f"> **상품** · {self.product['name']} × {len(keys)}\n"
                 f"> **결제** · {final_price:,}P{discount_text}\n"
                 f"> **잔액** · {new_balance:,}P\n"
                 f"> **{deliver_label}**"
@@ -3775,8 +3793,9 @@ class ConfirmBuyButton(discord.ui.Button):
                                 (self.product.get('category') or 'COOKIE'),
                                 final_price, interaction.user.name, order_id,
                                 str(interaction.user.id),
-                                discount=max(0, int(self.product.get('price') or 0) - int(final_price)),
-                                description=self.product.get('description', ''))
+                                discount=max(0, int(self.product.get('price') or 0) * self.quantity - int(final_price)),
+                                description=self.product.get('description', ''),
+                                quantity=self.quantity)
                         except Exception as _ce:
                             logger.warning(f"[구매로그] 카드 재생성 실패: {_ce}")
                             card_png = None
@@ -3789,10 +3808,13 @@ class ConfirmBuyButton(discord.ui.Button):
                     )
                     embed_log.add_field(name="주문번호", value=f"#{order_id}", inline=True)
                     embed_log.add_field(name="구매자", value=f"{interaction.user.mention} ({interaction.user.name})", inline=True)
-                    embed_log.add_field(name="상품", value=self.product['name'], inline=True)
+                    embed_log.add_field(name="상품", value=f"{self.product['name']} × {self.quantity}", inline=True)
+                    embed_log.add_field(name="수량", value=f"{self.quantity}개", inline=True)
                     if self.coupon:
                         embed_log.add_field(name="쿠폰 할인", value=f"{self.coupon['code']} (-{self.coupon['discount_amount']:,})", inline=True)
                     embed_log.add_field(name="결제 금액", value=f"{final_price:,}포인트", inline=True)
+                    if self.quantity > 1:
+                        embed_log.add_field(name="개당", value=f"{int(final_price / max(1, self.quantity)):,}포인트", inline=True)
                     embed_log.add_field(name="구매 시간", value=datetime.now().strftime('%Y-%m-%d %H:%M:%S'), inline=True)
                     embed_log.set_footer(text=brand_tag('PURCHASE LOG'))
                     if card_png:
