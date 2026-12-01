@@ -1418,6 +1418,36 @@ def api_charge_notify_test():
         if not cid.isdigit():
             return jsonify({'success': False, 'message': 'deposit_log_channel_id 미설정', 'diag': diag}), 400
 
+        # 채널 접근/권한 진단 (봇 기준)
+        try:
+            _loop = _bot_loop()
+            if _loop is not None:
+                async def _probe():
+                    try:
+                        ch = bot.get_channel(int(cid)) or await bot.fetch_channel(int(cid))
+                    except Exception as ex:
+                        return {'error': str(ex)}
+                    me = getattr(getattr(ch, 'guild', None), 'me', None)
+                    perms = ch.permissions_for(me) if me else None
+                    return {
+                        'name': getattr(ch, 'name', None),
+                        'type': str(getattr(ch, 'type', '')),
+                        'guild': getattr(getattr(ch, 'guild', None), 'name', None),
+                        'view_channel': bool(perms.view_channel) if perms else None,
+                        'send_messages': bool(perms.send_messages) if perms else None,
+                        'embed_links': bool(perms.embed_links) if perms else None,
+                        'attach_files': bool(perms.attach_files) if perms else None,
+                    }
+                diag['channel'] = asyncio.run_coroutine_threadsafe(_probe(), _loop).result(timeout=15)
+            else:
+                diag['channel'] = {'error': 'bot loop 없음 (봇 미기동)'}
+        except Exception as ex:
+            diag['channel'] = {'probe_error': str(ex)}
+        try:
+            diag['recent_webhook_logs'] = list(_webhook_log)[:5]
+        except Exception:
+            pass
+
         png = _charge_card_png(1000, 'TEST', 0, '테스트', topup_id=0)
         diag['image_bytes'] = len(png) if png else 0
         embed = {
