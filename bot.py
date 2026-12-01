@@ -2174,7 +2174,16 @@ class CategoryPickMenu(discord.ui.Select):
         cat = None if self.values[0] == '__all__' else self.values[0]
         try:
             embed = _catalog_embed(interaction.user.id, cat)
-            await interaction.edit_original_response(embed=embed, view=None)
+            # 원본 메시지가 Components V2 패널이므로 embed 편집 불가 → v2 패널로 교체
+            lv = text_panel(
+                embed.title or 'CATALOG',
+                embed.description or '',
+                body=embed_fields_text(embed),
+                footer=(embed.footer.text if getattr(embed, 'footer', None) else None))
+            if lv is not None:
+                await interaction.edit_original_response(view=lv)
+            else:
+                await interaction.edit_original_response(embed=embed, view=None)
         except Exception as e:
             logger.warning(f"[CATALOG] 카테고리 목록 표시 실패: {e}")
 
@@ -2185,6 +2194,44 @@ def embed_fields_text(embed, sep="\n\n"):
         return sep.join(f"**{f.name}**\n{f.value}" for f in (embed.fields or []))
     except Exception:
         return ""
+
+
+def text_panel(title, description='', body='', footer=None, accent=None, timeout=None):
+    """텍스트 전용 Components V2 패널 (버튼 없음) — v2 메시지 편집 시 embeds 사용 불가 회피"""
+    try:
+        if body and len(body) > 3500:
+            body = body[:3490] + '…'
+        children = [ui.TextDisplay(f"# {title}"), ui.Separator()]
+        if description:
+            children.append(ui.TextDisplay(description))
+        if body:
+            children.append(ui.TextDisplay(body))
+        if footer:
+            children.append(ui.Separator())
+            children.append(ui.TextDisplay(f"-# {footer}"))
+        lv = ui.LayoutView(timeout=timeout or 120)
+        lv.add_item(ui.Container(*children, accent_color=accent or brand_color('main')))
+        return lv
+    except Exception as e:
+        logger.warning(f"[UI] 텍스트 패널 생성 실패: {e}")
+        return None
+
+
+async def edit_as_panel(interaction, title, body='', view=None):
+    """이미 전송된(V2일 수 있는) 메시지를 컨테이너 패널로 안전하게 교체"""
+    try:
+        lv = panelize(view, title, body=body) if view is not None else text_panel(title, body=body)
+        if lv is not None:
+            await interaction.response.edit_message(view=lv)
+            return True
+    except Exception as e:
+        logger.warning(f"[UI] 패널 편집 실패: {e}")
+    try:
+        await interaction.response.edit_message(content=f"**{title}**\n{body}".strip(), view=view)
+        return True
+    except Exception as e:
+        logger.warning(f"[UI] 편집 폴백 실패: {e}")
+        return False
 
 
 def panelize(view, title, description='', body='', footer=None, accent=None, timeout=None):
@@ -3689,28 +3736,25 @@ class ConfirmBuyButton(discord.ui.Button):
     
     async def callback(self, interaction: discord.Interaction):
         if not self.is_confirm:
-            await interaction.response.edit_message(content="구매가 취소되었습니다.", embed=None, view=None)
+            await edit_as_panel(interaction, "구매 취소", "구매가 취소되었습니다.")
             return
         
         # Double check balance and stock (쿠폰 할인 적용 가격 기준)
         final_price = self.get_final_price(interaction.user.id)
         balance = db.get_balance(str(interaction.user.id))
         if balance < final_price:
-            await interaction.response.edit_message(
-                content=(
-                    f"포인트가 부족합니다! (부족액: **{final_price - balance:,}포인트**)\n"
-                    f"> 필요 **{final_price:,}P** · 보유 **{balance:,}P**\n"
-                    f"-# **충전** 버튼으로 충전한 뒤 다시 시도해주세요."
-                ),
-                embed=None, view=None
-            )
+            await edit_as_panel(
+                interaction, "포인트 부족",
+                (f"부족액 **{final_price - balance:,}P**\n"
+                 f"> 필요 **{final_price:,}P** · 보유 **{balance:,}P**\n"
+                 f"-# **충전** 버튼으로 충전한 뒤 다시 시도해주세요."))
             return
         
         stock = db.count_available_keys(self.product['id'])
         if stock < self.quantity:
             msg = (NO_STOCK_TEXT if stock <= 0
                    else f"재고가 부족합니다. (요청 **{self.quantity}개** · 남은 재고 **{stock}개**)")
-            await interaction.response.edit_message(content=msg, embed=None, view=None)
+            await edit_as_panel(interaction, "재고 부족", msg)
             return
         
         # Deduct balance (쿠폰 할인 적용)
@@ -3724,7 +3768,7 @@ class ConfirmBuyButton(discord.ui.Button):
             )
 
             if not success:
-                await interaction.response.edit_message(content="결제에 실패했습니다.", embed=None, view=None)
+                await edit_as_panel(interaction, "결제 실패", "결제에 실패했습니다. 잠시 후 다시 시도해주세요.")
                 return
         
         # Create order and complete immediately (points purchase = instant)
@@ -3753,7 +3797,7 @@ class ConfirmBuyButton(discord.ui.Button):
             # Refund
             db.add_balance(str(interaction.user.id), interaction.user.name, final_price, 'refund', '재고 소진 환불')
             db.update_order_status(order_id, 'cancelled')
-            await interaction.response.edit_message(content="재고가 소진되어 환불되었습니다.", embed=None, view=None)
+            await edit_as_panel(interaction, "재고 소진", "재고가 소진되어 환불되었습니다.")
             return
         if len(keys) < self.quantity:
             refund = int(final_price * (self.quantity - len(keys)) / self.quantity)
@@ -3854,16 +3898,12 @@ class ConfirmBuyButton(discord.ui.Button):
         deliver_label = ('🍪 쿠키는 DM 상단 링크에서 확인 (PIN 입력)'
                          if len(keys) <= 1 else
                          f'🍪 쿠키 {len(keys)}개 — DM 상단 링크 {len(keys)}개에서 각각 확인 (PIN 입력)')
-        await interaction.response.edit_message(
-            content=(
-                "**PURCHASE COMPLETE**\n\n"
-                f"> **상품** · {self.product['name']} × {len(keys)}\n"
-                f"> **결제** · {final_price:,}P{discount_text}\n"
-                f"> **잔액** · {new_balance:,}P\n"
-                f"> **{deliver_label}**"
-            ),
-            embed=None, view=None
-        )
+        await edit_as_panel(
+            interaction, "구매 완료",
+            (f"> **상품** · {self.product['name']} × {len(keys)}\n"
+             f"> **결제** · {final_price:,}P{discount_text}\n"
+             f"> **잔액** · {new_balance:,}P\n"
+             f"> **{deliver_label}**"))
         
         # Send purchase log to purchase log channel
         from datetime import datetime
@@ -4010,7 +4050,12 @@ class CouponModal(discord.ui.Modal):
         else:
             content += "\n구매를 진행하시겠습니까?"
 
-        await interaction.response.edit_message(content=content, view=ConfirmBuyView(self.product, coupon, quantity=self.quantity))
+        _cv = ConfirmBuyView(self.product, coupon, quantity=self.quantity)
+        _lv = panelize(_cv, f"{self.product['name']} × {self.quantity}개", body=content)
+        if _lv is not None:
+            await interaction.response.edit_message(view=_lv)
+        else:
+            await interaction.response.edit_message(content=content, view=_cv)
 
 
 class BulkPointsConfirmView(discord.ui.View):
