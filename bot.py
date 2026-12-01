@@ -3118,20 +3118,47 @@ class VendingButton(discord.ui.Button):
             'refund': '환불'
         }
         
+        trans_lines = []
         if transactions:
-            trans_text = []
             for t in transactions[:5]:
                 trans_label = trans_type_map.get(t['type'], t['type'])
                 sign = '+' if t['amount'] > 0 else '-'
-                trans_text.append(
-                    f"▸ {trans_label} {sign}{abs(t['amount']):,}P · {t['created_at']}"
-                )
-            embed.add_field(name="▸ 최근 거래", value="\n".join(trans_text), inline=False)
+                trans_lines.append(f"`{sign}{abs(t['amount']):,}P` · {trans_label} · {t['created_at']}")
+            trans_body = "\n".join(trans_lines)
         else:
-            embed.add_field(name="▸ 최근 거래", value="거래 내역이 없습니다.", inline=False)
-        
+            trans_body = "거래 내역이 없습니다."
+        embed.add_field(name="▸ 최근 거래", value=trans_body, inline=False)
         embed.set_footer(text=brand_tag('ACCOUNT'))
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+        # ===== 컨테이너 패널 (가운데 구분선 + 계정 카드 디자인) =====
+        try:
+            done = sum(1 for o in orders if o['status'] == 'completed')
+            purchased = db.get_purchase_count(interaction.user.id)
+            tier_line = (f"**내 등급** · {tier['name']} · {tier['discount']}% 할인"
+                         if tier else "**내 등급** · 아직 등급 없음")
+            children = [
+                ui.TextDisplay("# 내 정보"),
+                ui.Separator(),
+                ui.TextDisplay(f"**{interaction.user.display_name}** 님의 계정 정보입니다."),
+                ui.Separator(),
+                ui.TextDisplay(f"## {balance:,} P\n-# 보유 포인트"),
+                ui.TextDisplay(
+                    f"{tier_line}\n"
+                    f"**누적 구매** · {total_spent:,}원 · {purchased:,}건\n"
+                    f"**구매 완료** · {done}회"),
+                ui.Separator(),
+                ui.TextDisplay(f"**다음 등급**\n{next_line}"),
+                ui.Separator(),
+                ui.TextDisplay(f"**최근 거래**\n{trans_body}"),
+                ui.Separator(),
+                ui.TextDisplay(f"-# {brand_tag('ACCOUNT')}"),
+            ]
+            lv = ui.LayoutView(timeout=120)
+            lv.add_item(ui.Container(*children, accent_color=brand_color('main')))
+            await interaction.response.send_message(view=lv, ephemeral=True)
+        except Exception as e:
+            logger.warning(f"[내정보] 패널 생성 실패 → 임베드 폴백: {e}")
+            await interaction.response.send_message(embed=embed, ephemeral=True)
     
     async def show_ticket(self, interaction):
         """문의 티켓 생성 (모든 유저 이용 가능)"""
