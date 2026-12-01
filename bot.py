@@ -1182,10 +1182,10 @@ class VendingBot(commands.Bot):
         if self._is_rate_limited():
             logger.warning("[재고요청] 레이트리밋 백오프 중 → 알림 보류")
             return False
-        cid = (str(db.get_setting('stock_request_channel_id', '') or '').strip()
-               or str(db.get_setting('admin_channel_id', '') or '').strip())
+        cid = (str(db.get_setting('admin_channel_id', '') or '').strip()
+               or str(db.get_setting('stock_request_channel_id', '') or '').strip())
         if not cid.isdigit():
-            logger.error("[재고요청] 알림 채널 미설정 (stock_request_channel_id)")
+            logger.error("[재고요청] 알림 채널 미설정 (admin_channel_id)")
             return False
 
         mentions = ""
@@ -3491,7 +3491,8 @@ class ChargeApproveView(discord.ui.View):
 
             # 관리자 확인용: 입금로그 채널에도 동일 카드 게시
             try:
-                _dlog = str(db.get_setting('deposit_log_channel_id', '') or '').strip()
+                _dlog = (str(db.get_setting('admin_channel_id', '') or '').strip()
+                         or str(db.get_setting('deposit_log_channel_id', '') or '').strip())
                 if approve and _dlog.isdigit():
                     _dch = interaction.client.get_channel(int(_dlog))
                     if _dch is None:

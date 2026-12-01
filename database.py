@@ -896,9 +896,13 @@ def get_order_stats():
     return stats
 
 def get_total_revenue():
+    """총 매출 (관리자 계정의 구매는 제외)"""
     conn = get_conn()
     c = conn.cursor()
-    c.execute("SELECT COALESCE(SUM(amount), 0) as total FROM orders WHERE status IN ('confirmed', 'completed')")
+    c.execute(
+        "SELECT COALESCE(SUM(amount), 0) as total FROM orders "
+        "WHERE status IN ('confirmed', 'completed') "
+        "AND user_id NOT IN (SELECT user_id FROM admins)")
     row = c.fetchone()
     conn.close()
     return row['total'] if row else 0

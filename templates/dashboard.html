@@ -609,6 +609,56 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
   .card{padding:16px!important}
   table{font-size:12.5px}
 }
+
+/* ===== 모바일(폰) 최적화 ===== */
+@media (max-width:820px){
+  html{-webkit-text-size-adjust:100%}
+  body{font-size:14px;overflow-x:hidden}
+  /* 사이드바 → 상단 가로 스크롤 탭 */
+  .sidebar{
+    position:sticky!important;top:0;z-index:60;
+    display:flex!important;align-items:center;gap:6px;
+    overflow-x:auto;overflow-y:hidden;
+    width:100%!important;max-width:100%!important;
+    padding:10px 12px!important;margin:0!important;
+    background:rgba(11,13,18,.96)!important;backdrop-filter:blur(14px);
+    border-right:0!important;border-bottom:1px solid var(--apex-line)!important;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .sidebar::-webkit-scrollbar{display:none}
+  .sidebar a,.sidebar button,.sidebar .nav-item{
+    flex:0 0 auto;white-space:nowrap;
+    font-size:12.5px!important;padding:8px 12px!important;border-radius:10px!important;
+  }
+  .sidebar .brand,.sidebar .logo{margin-right:8px;flex:0 0 auto}
+  /* 본문 */
+  .main,.content,.wrapper,.container-fluid,.page,#main,#content{
+    margin-left:0!important;padding:12px!important;width:100%!important;max-width:100%!important;
+  }
+  .tab-content{padding:0!important}
+  .card{padding:14px!important;border-radius:14px!important;margin-bottom:12px}
+  /* 테이블 → 가로 스크롤 카드 */
+  .card>table,table{display:block;width:100%;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  thead,thead tr,tbody,tbody tr{display:table;width:100%;table-layout:auto}
+  thead th,tbody td{padding:8px 9px!important;font-size:12px!important}
+  /* 폼 요소 */
+  input,select,textarea{width:100%!important;font-size:16px!important;padding:11px 12px!important}
+  label{font-size:12px!important}
+  /* 버튼 */
+  .btn{padding:10px 14px!important;font-size:13px!important}
+  .btn-sm{padding:8px 11px!important;font-size:12px!important}
+  form.inline,form[style*="flex"]{flex-wrap:wrap!important;gap:8px!important}
+  /* 그리드/통계 카드 1열 */
+  .grid,.stats,.stat-grid,.cards,.row{grid-template-columns:1fr!important;display:block!important}
+  .stat,.kpi,.metric{margin-bottom:10px}
+  /* 제목 */
+  h1{font-size:20px!important} h2{font-size:17px!important} h3{font-size:15px!important}
+  /* 이미지/모달 */
+  img{max-width:100%;height:auto}
+  .modal,.modal-dialog{width:96vw!important;max-width:96vw!important;margin:8px auto!important}
+  /* 토스트 */
+  #toast{left:12px!important;right:12px!important;bottom:14px!important;max-width:none!important}
+}
 </style>
 </head>
 <body>
