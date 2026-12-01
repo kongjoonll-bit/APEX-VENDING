@@ -1297,7 +1297,16 @@ class VendingBot(commands.Bot):
         embed.set_footer(text="아래 버튼으로 승인/거절해주세요")
 
         view = ChargeApproveView(req['id'])
-        await channel.send(content=f"{mention_text} 충전 승인 대기!", embed=embed, view=view)
+        _body = ((f"{mention_text}\n\n" if mention_text else "")
+                 + embed_fields_text(embed)
+                 + (f"\n\n[▸ 증거 스크린샷 열기]({attachment.url})" if attachment else ""))
+        _lv = panelize(view, embed.title or '충전 승인 요청', embed.description or '',
+                       body=_body, footer=(embed.footer.text if getattr(embed, 'footer', None) else None),
+                       accent=brand_color('success'))
+        if _lv is not None:
+            await channel.send(view=_lv)
+        else:
+            await channel.send(content=f"{mention_text} 충전 승인 대기!", embed=embed, view=view)
         logger.info(f"[충전로그] #{req['id']} 증거 스크린샷 게시 + 관리자 멘션")
 
     async def post_review(self, user, order_id, product_name, rating, content):
@@ -1709,7 +1718,14 @@ class VendingBot(commands.Bot):
                 logger.warning(f"[REVIEW] 컨테이너 전송 실패 → 임베드 폴백: {e}")
 
             # 2순위: 임베드 + 버튼
-            await user.send(embed=embed, view=ReviewRequestView(order_id, product_name))
+            _rv = ReviewRequestView(order_id, product_name)
+            _lv = panelize(_rv, embed.title or '후기 작성', embed.description or '',
+                           body=embed_fields_text(embed),
+                           footer=(embed.footer.text if getattr(embed, 'footer', None) else None))
+            if _lv is not None:
+                await user.send(view=_lv)
+            else:
+                await user.send(embed=embed, view=_rv)
             return True
         except Exception as e:
             logger.error(f"Review request DM error: {e}")
@@ -2996,7 +3012,7 @@ class VendingButton(discord.ui.Button):
         embed.set_footer(text=brand_tag('CHARGE'))
         
         view = ChargeRequestView()
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        await send_panel(interaction, view, embed)
     
     async def show_buy_menu(self, interaction):
         products = db.get_products(active_only=True)
@@ -3221,7 +3237,13 @@ class VendingButton(discord.ui.Button):
             embed.set_footer(text=brand_tag('SUPPORT'))
             
             view = TicketView(tid)
-            await ticket_channel.send(embed=embed, view=view)
+            _lv = panelize(view, embed.title or '지원 티켓', embed.description or '',
+                           body=embed_fields_text(embed),
+                           footer=(embed.footer.text if getattr(embed, 'footer', None) else None))
+            if _lv is not None:
+                await ticket_channel.send(view=_lv)
+            else:
+                await ticket_channel.send(embed=embed, view=view)
             
             await interaction.response.send_message(
                 f"문의 티켓이 생성되었습니다!\n채널: {ticket_channel.mention}",
@@ -3277,7 +3299,9 @@ class CloseTicketButton(discord.ui.Button):
             description=f"티켓 #{self.ticket_id}이(가) 닫혔습니다.\n\n이 채널은 5초 후 삭제됩니다.",
             color=brand_color('error')
         )
-        await interaction.response.edit_message(embed=embed, view=None)
+        await edit_as_panel(
+            interaction, "티켓 닫힘",
+            f"티켓 #{self.ticket_id}이(가) 닫혔습니다.\n\n이 채널은 5초 후 삭제됩니다.")
         
         await asyncio.sleep(5)
         try:
@@ -3368,7 +3392,7 @@ class ChargeApproveView(discord.ui.View):
         # 버튼 비활성화 + 결과 표시
         for _btn in self.children:
             _btn.disabled = True
-        await interaction.response.edit_message(content=result_text, view=self)
+        await edit_as_panel(interaction, "충전 처리 완료", result_text)
 
         # 유저에게 DM 알림
         try:
@@ -4090,7 +4114,7 @@ class BulkPointsConfirmButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         view = self.view
         if not view or view.amount <= 0:
-            await interaction.response.edit_message(content="유효하지 않은 요청입니다.", embed=None, view=None)
+            await edit_as_panel(interaction, "요청 오류", "유효하지 않은 요청입니다.")
             return
 
         # 안전장치: 관리자만 실행 가능 (버튼은 명령 실행자에게만 보이지만 이중 확인)
@@ -4099,7 +4123,7 @@ class BulkPointsConfirmButton(discord.ui.Button):
             return
 
         if not self.confirm:
-            await interaction.response.edit_message(content="취소되었습니다.", embed=None, view=None)
+            await edit_as_panel(interaction, "취소", "취소되었습니다.")
             return
 
         # 대량 유저 처리 시 3초 제한 초과를 피하기 위해 defer 후 followup으로 처리
@@ -4134,16 +4158,18 @@ class BulkPointsConfirmButton(discord.ui.Button):
                     color=brand_color('success')
                 )
             else:
-                await interaction.followup.edit_message(content="잘못된 작업입니다.", embed=None, view=None)
+                await interaction.edit_original_response(
+                    view=text_panel("작업 오류", body="잘못된 작업입니다."))
                 return
             embed.set_footer(text=f"실행자: {interaction.user.name}")
-            await interaction.followup.edit_message(embed=embed, view=None)
+            await interaction.edit_original_response(
+                view=text_panel(embed.title or '처리 완료',
+                                body=(embed.description or '') +
+                                f"\n\n-# 실행자: {interaction.user.name}"))
         except Exception as e:
             logger.error(f"Bulk points execute error: {e}")
-            await interaction.followup.edit_message(
-                content=f"실행 중 오류가 발생했습니다: {e}",
-                embed=None, view=None
-            )
+            await interaction.edit_original_response(
+                view=text_panel("실행 오류", body=f"실행 중 오류가 발생했습니다: {e}"))
 
 
 
@@ -4366,7 +4392,7 @@ class VendingCommands(commands.Cog):
             color=brand_color('success')
         )
         embed.set_footer(text="이 버튼은 실행한 관리자만 볼 수 있습니다")
-        await interaction.response.send_message(embed=embed, view=BulkPointsConfirmView('add', amount), ephemeral=True)
+        await send_panel(interaction, BulkPointsConfirmView('add', amount), embed)
     
     @app_commands.command(name="전체포인트차감", description="[관리자] 등록된 모든 유저의 포인트를 동일하게 차감합니다")
     @app_commands.describe(amount="모든 유저에게서 차감할 포인트 금액")
@@ -4394,7 +4420,7 @@ class VendingCommands(commands.Cog):
             color=brand_color('warn')
         )
         embed.set_footer(text="이 버튼은 실행한 관리자만 볼 수 있습니다")
-        await interaction.response.send_message(embed=embed, view=BulkPointsConfirmView('remove', amount), ephemeral=True)
+        await send_panel(interaction, BulkPointsConfirmView('remove', amount), embed)
     
     @app_commands.command(name="잔액확인", description="[관리자] 유저의 포인트 잔액을 확인합니다")
     @app_commands.describe(user="잔액을 확인할 유저")
