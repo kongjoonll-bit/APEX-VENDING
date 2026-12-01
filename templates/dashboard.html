@@ -703,6 +703,42 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
         
         <!-- Overview Tab -->
         <div class="tab-content active" id="tab-overview">
+        <!-- ===== 인사이트 (자동 분석) ===== -->
+        <div id="apexInsights" style="margin-bottom:18px;">
+            <div id="apexSummary" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+                 padding:13px 16px;border-radius:14px;border:1px solid rgba(58,214,165,.28);
+                 background:linear-gradient(90deg,rgba(58,214,165,.12),rgba(58,214,165,.02));
+                 font-size:13.5px;font-weight:600;margin-bottom:14px;">
+                <i class="fas fa-wand-magic-sparkles" style="color:#3AD6A5"></i>
+                <span id="apexSummaryText">분석 중…</span>
+            </div>
+            <div id="apexKpi" class="apexKpiGrid"></div>
+            <div id="apexDetail" class="apexDetailGrid"></div>
+        </div>
+
+        <style>
+        .apexKpiGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+        .apexKpi{position:relative;padding:15px 16px;border-radius:15px;border:1px solid rgba(148,163,184,.16);
+          background:linear-gradient(180deg,#171b23,#12151c);overflow:hidden}
+        .apexKpi:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:#3AD6A5;opacity:.85}
+        .apexKpi .k{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:#8b96a8;font-weight:800}
+        .apexKpi .v{font-size:23px;font-weight:800;margin-top:6px;letter-spacing:-.02em}
+        .apexKpi .s{font-size:12px;color:#8b96a8;margin-top:3px}
+        .apexKpi.up:before{background:#3AD6A5}
+        .apexKpi.down:before{background:#ef4444}
+        .apexKpi.warn:before{background:#e6b64a}
+        .apexDetailGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+        .apexBox{padding:16px;border-radius:15px;border:1px solid rgba(148,163,184,.16);background:#12151c}
+        .apexBox h4{margin:0 0 10px;font-size:13px;letter-spacing:.03em;color:#94a1b5;font-weight:800;text-transform:uppercase}
+        .apexRow{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed rgba(148,163,184,.10);font-size:13px}
+        .apexRow:last-child{border-bottom:0}
+        .apexBar{height:6px;border-radius:99px;background:rgba(148,163,184,.14);overflow:hidden;margin-top:6px}
+        .apexBar>i{display:block;height:100%;background:linear-gradient(90deg,#3AD6A5,#23b98c)}
+        .apexHour{display:flex;align-items:flex-end;gap:2px;height:56px}
+        .apexHour>i{flex:1;background:linear-gradient(180deg,#3AD6A5,rgba(58,214,165,.18));border-radius:2px;min-height:2px}
+        @media(max-width:820px){.apexKpiGrid{grid-template-columns:repeat(2,1fr)}.apexKpi .v{font-size:19px}}
+        </style>
+
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="icon"></div>
@@ -1506,5 +1542,100 @@ async function apexSys(kind, btn){
     <div class="toast" id="toast"></div>
     
     <script src="/static/script.js"></script>
+<script>
+/* ===== Apex 인사이트 / 검색 / CSV 툴바 ===== */
+function apexFmt(n){ return Number(n||0).toLocaleString('ko-KR'); }
+function apexDelta(v){
+  if(v===null||v===undefined) return '<span style="color:#8b96a8">전일 데이터 없음</span>';
+  return v>=0 ? '<span style="color:#3AD6A5">▲ '+v+'%</span>'
+              : '<span style="color:#ef4444">▼ '+Math.abs(v)+'%</span>';
+}
+async function apexLoadInsights(){
+  var box=document.getElementById('apexKpi'); if(!box) return;
+  try{
+    var r=await fetch('/api/insights',{credentials:'same-origin'});
+    var j=await r.json();
+    if(!j.success) throw new Error(j.error||'fail');
+    var i=j.insights;
+    document.getElementById('apexSummaryText').textContent='📌 '+(i.summary||'');
+    var kpis=[
+      ['오늘 매출', apexFmt(i.today.revenue)+'원', apexDelta(i.today.delta)+' · '+i.today.orders+'건', (i.today.delta>=0?'up':'down')],
+      ['이번 주 매출', apexFmt(i.week.revenue)+'원', apexDelta(i.week.delta)+' · '+i.week.orders+'건', (i.week.delta>=0?'up':'down')],
+      ['유통 포인트', apexFmt(i.total_points)+'P', '유저 보유 합계', ''],
+      ['재구매율', i.repurchase_rate+'%', i.repeat_buyers+'/'+i.buyers+'명', ''],
+      ['이탈 예상', i.churn_risk+'명', '14일 이상 미구매', (i.churn_risk>0?'warn':'')],
+      ['미처리 충전', i.pending_charges+'건', '승인 대기', (i.pending_charges>0?'warn':'')]
+    ];
+    box.innerHTML=kpis.map(function(k){
+      return '<div class="apexKpi '+k[3]+'"><div class="k">'+k[0]+'</div><div class="v">'+k[1]+'</div><div class="s">'+k[2]+'</div></div>';
+    }).join('');
+    var top=(i.top_products||[]).map(function(p,idx){
+      return '<div class="apexRow"><span>'+(idx+1)+'. '+p.name+'</span><span><b>'+p.count+'건</b> · '+apexFmt(p.revenue)+'원</span></div>';
+    }).join('')||'<div class="apexRow" style="color:#8b96a8">데이터 없음</div>';
+    var low=(i.low_stock||[]).map(function(p){
+      return '<div class="apexRow"><span>'+p.name+'</span><span style="color:'+(p.stock<=0?'#ef4444':'#e6b64a')+'">'+(p.stock<=0?'품절':p.stock+'개')+'</span></div>';
+    }).join('')||'<div class="apexRow" style="color:#3AD6A5">재고 충분</div>';
+    var maxH=1; (i.hourly||[]).forEach(function(h){ if(h.revenue>maxH) maxH=h.revenue; });
+    var bars=(i.hourly||[]).map(function(h){
+      var pct=Math.max(2,Math.round(h.revenue/maxH*100));
+      return '<i title="'+h.hour+'시 · '+apexFmt(h.revenue)+'원" style="height:'+pct+'%"></i>';
+    }).join('');
+    document.getElementById('apexDetail').innerHTML=
+      '<div class="apexBox"><h4>🔥 인기 상품 TOP5</h4>'+top+'</div>'+
+      '<div class="apexBox"><h4>⚠️ 재고 소진 임박</h4>'+low+'</div>'+
+      '<div class="apexBox"><h4>⏰ 시간대별 매출 (최근 7일)</h4><div class="apexHour">'+bars+'</div>'+
+      '<div style="display:flex;justify-content:space-between;font-size:11px;color:#8b96a8;margin-top:6px"><span>0시</span><span>12시</span><span>23시</span></div></div>';
+  }catch(e){
+    document.getElementById('apexSummaryText').textContent='인사이트 로드 실패: '+e.message;
+  }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  apexLoadInsights();
+  setInterval(apexLoadInsights, 60000);
+
+  /* 통합 검색 */
+  var sb=document.querySelector('.sidebar');
+  if(sb && !document.getElementById('apexSearch')){
+    var wrap=document.createElement('div');
+    wrap.style.cssText='padding:10px 12px 6px;position:relative';
+    wrap.innerHTML='<input id="apexSearch" placeholder="🔍 유저·상품·주문 검색" style="width:100%;font-size:13px">'+
+      '<div id="apexSearchRes" style="display:none;position:absolute;z-index:99;left:12px;right:12px;'+
+      'background:#12151c;border:1px solid rgba(148,163,184,.2);border-radius:12px;margin-top:6px;'+
+      'max-height:60vh;overflow:auto;padding:8px"></div>';
+    sb.insertBefore(wrap, sb.firstChild);
+    var inp=document.getElementById('apexSearch'), res=document.getElementById('apexSearchRes'), t=null;
+    inp.addEventListener('input', function(){
+      clearTimeout(t); var q=inp.value.trim();
+      if(!q){ res.style.display='none'; return; }
+      t=setTimeout(async function(){
+        try{
+          var r=await fetch('/api/search?q='+encodeURIComponent(q),{credentials:'same-origin'});
+          var j=await r.json(); var h='';
+          if(j.users.length){ h+='<div style="font-size:11px;color:#8b96a8;font-weight:800;padding:4px">유저</div>'+j.users.map(function(u){
+            return '<div style="padding:6px 8px;border-radius:8px;font-size:12.5px">'+u.username+' <span style="color:#8b96a8">· '+apexFmt(u.balance)+'P</span></div>'; }).join(''); }
+          if(j.products.length){ h+='<div style="font-size:11px;color:#8b96a8;font-weight:800;padding:4px">상품</div>'+j.products.map(function(p){
+            return '<div style="padding:6px 8px;border-radius:8px;font-size:12.5px">'+p.name+' <span style="color:#8b96a8">· '+apexFmt(p.price)+'원</span></div>'; }).join(''); }
+          if(j.orders.length){ h+='<div style="font-size:11px;color:#8b96a8;font-weight:800;padding:4px">주문</div>'+j.orders.map(function(o){
+            return '<div style="padding:6px 8px;border-radius:8px;font-size:12.5px">#'+o.id+' '+o.product_name+' <span style="color:#8b96a8">· '+o.username+' · '+apexFmt(o.amount)+'P</span></div>'; }).join(''); }
+          res.innerHTML=h||'<div style="padding:8px;font-size:12.5px;color:#8b96a8">결과 없음</div>';
+          res.style.display='block';
+        }catch(e){ res.style.display='none'; }
+      }, 250);
+    });
+    document.addEventListener('click', function(ev){ if(!wrap.contains(ev.target)) res.style.display='none'; });
+  }
+
+  /* CSV 내보내기 툴바 */
+  var csvMap={'tab-orders':'orders','tab-users':'users','tab-depositlog':'charges','tab-keys':'keys','tab-coupons':'coupons'};
+  Object.keys(csvMap).forEach(function(id){
+    var el=document.getElementById(id); if(!el) return;
+    var bar=document.createElement('div');
+    bar.style.cssText='margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap';
+    bar.innerHTML='<a class="btn btn-secondary btn-sm" href="/api/export/'+csvMap[id]+'">'+
+      '<i class="fas fa-file-csv"></i> CSV 내보내기</a>';
+    el.insertBefore(bar, el.firstChild);
+  });
+});
+</script>
 </body>
 </html>

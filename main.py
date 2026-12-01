@@ -1437,6 +1437,65 @@ def api_get_users():
     return jsonify(users)
 
 
+@app.route('/api/insights', methods=['GET'])
+@login_required
+def api_insights():
+    """관리자 인사이트 (매출/재구매/이탈/인기/재고/시간대)"""
+    try:
+        return jsonify({'success': True, 'insights': db.get_insights()})
+    except Exception as e:
+        logger.error(f"[인사이트] 실패: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/export/<kind>', methods=['GET'])
+@login_required
+def api_export_csv(kind):
+    """CSV 내보내기 (orders/users/charges/keys/coupons)"""
+    import csv as _csv
+    from datetime import datetime as _dt
+    cols, rows = db.export_table(kind)
+    if cols is None:
+        return jsonify({'success': False, 'error': '지원하지 않는 형식'}), 400
+    buf = io.StringIO()
+    w = _csv.writer(buf)
+    w.writerow(cols)
+    for r in rows:
+        w.writerow([r.get(c, '') for c in cols])
+    data = ('\ufeff' + buf.getvalue()).encode('utf-8')
+    fname = f"apex_{kind}_{_kst_now().strftime('%Y%m%d_%H%M')}.csv"
+    logger.info(f"[CSV] {kind} {len(rows)}행 내보내기")
+    return send_file(io.BytesIO(data), mimetype='text/csv',
+                     as_attachment=True, download_name=fname)
+
+
+@app.route('/api/search', methods=['GET'])
+@login_required
+def api_search():
+    """통합 빠른검색 (유저 / 상품 / 주문)"""
+    q = (request.args.get('q') or '').strip()
+    out = {'users': [], 'products': [], 'orders': []}
+    if len(q) < 1:
+        return jsonify(out)
+    like = f"%{q}%"
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT user_id, username, balance FROM users "
+                  "WHERE username LIKE ? OR user_id LIKE ? ORDER BY balance DESC LIMIT 8", (like, like))
+        out['users'] = [dict(r) for r in c.fetchall()]
+        c.execute("SELECT id, name, price, active FROM products WHERE name LIKE ? LIMIT 8", (like,))
+        out['products'] = [dict(r) for r in c.fetchall()]
+        c.execute("SELECT id, username, product_name, amount, status, created_at FROM orders "
+                  "WHERE product_name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) = ? "
+                  "ORDER BY id DESC LIMIT 8", (like, like, q))
+        out['orders'] = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[검색] 실패: {e}")
+    return jsonify(out)
+
+
 @app.route('/api/notify/charge-test', methods=['POST'])
 @login_required
 def api_charge_notify_test():

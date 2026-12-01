@@ -1502,6 +1502,146 @@ def count_reviews_today(user_id):
     return int(row['n']) if row else 0
 
 
+def export_table(kind):
+    """CSV 내보내기용 (kind: orders/users/charges/keys/coupons) → (columns, rows)"""
+    q = {
+        'orders': "SELECT id, user_id, username, product_name, amount, status, created_at FROM orders ORDER BY id DESC",
+        'users': "SELECT user_id, username, balance, created_at FROM users ORDER BY balance DESC",
+        'charges': ("SELECT id, user_id, username, amount, depositor_name, status, created_at "
+                    "FROM charge_requests ORDER BY id DESC"),
+        'keys': ("SELECT id, product_id, used, IFNULL(invalid,0) AS invalid, "
+                 "IFNULL(cookie_checked_at,'') AS checked_at, created_at FROM keys ORDER BY id DESC"),
+        'coupons': ("SELECT id, code, discount_amount, usage_limit, used_count, active, created_at "
+                    "FROM coupons ORDER BY id DESC"),
+    }.get(kind)
+    if not q:
+        return None, None
+    conn = get_conn()
+    c = conn.cursor()
+    try:
+        c.execute(q)
+        rows = c.fetchall()
+    except Exception:
+        rows = []
+    conn.close()
+    if not rows:
+        return None, []
+    cols = list(rows[0].keys())
+    return cols, [dict(r) for r in rows]
+
+
+def get_insights():
+    """관리자 인사이트 (매출/재구매/이탈/재고/인기상품/시간대) — 실시간 집계"""
+    out = {}
+    conn = get_conn()
+    c = conn.cursor()
+    ADMIN_EXCL = "user_id NOT IN (SELECT user_id FROM admins)"
+    OK = "status IN ('completed','confirmed')"
+
+    def _sum(where, params=()):
+        try:
+            c.execute(f"SELECT COALESCE(SUM(amount),0) AS t, COUNT(*) AS n FROM orders "
+                      f"WHERE {OK} AND {ADMIN_EXCL} AND {where}", params)
+            r = c.fetchone()
+            return int(r['t'] or 0), int(r['n'] or 0)
+        except Exception:
+            return 0, 0
+
+    kst = "date(created_at, '+9 hours')"
+    today_rev, today_cnt = _sum(f"{kst} = date('now','+9 hours')")
+    yday_rev, yday_cnt = _sum(f"{kst} = date('now','+9 hours','-1 day')")
+    week_rev, week_cnt = _sum(f"{kst} >= date('now','+9 hours','-6 day')")
+    pweek_rev, pweek_cnt = _sum(
+        f"{kst} >= date('now','+9 hours','-13 day') AND {kst} <= date('now','+9 hours','-7 day')")
+
+    out['today'] = {'revenue': today_rev, 'orders': today_cnt,
+                    'delta': (round((today_rev - yday_rev) / yday_rev * 100, 1) if yday_rev else None)}
+    out['yesterday'] = {'revenue': yday_rev, 'orders': yday_cnt}
+    out['week'] = {'revenue': week_rev, 'orders': week_cnt,
+                   'delta': (round((week_rev - pweek_rev) / pweek_rev * 100, 1) if pweek_rev else None)}
+    out['prev_week'] = {'revenue': pweek_rev, 'orders': pweek_cnt}
+
+    try:
+        c.execute("SELECT COALESCE(SUM(balance),0) AS t FROM users")
+        out['total_points'] = int(c.fetchone()['t'] or 0)
+    except Exception:
+        out['total_points'] = 0
+
+    try:
+        c.execute(f"SELECT COUNT(DISTINCT user_id) AS n FROM orders WHERE {OK} AND {ADMIN_EXCL}")
+        buyers = int(c.fetchone()['n'] or 0)
+        c.execute(f"SELECT COUNT(*) AS n FROM (SELECT user_id FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"GROUP BY user_id HAVING COUNT(*) >= 2)")
+        repeat = int(c.fetchone()['n'] or 0)
+        out['buyers'], out['repeat_buyers'] = buyers, repeat
+        out['repurchase_rate'] = round(repeat / buyers * 100, 1) if buyers else 0
+    except Exception:
+        out.update({'buyers': 0, 'repeat_buyers': 0, 'repurchase_rate': 0})
+
+    try:
+        c.execute(f"SELECT COUNT(*) AS n FROM (SELECT user_id, MAX(date(created_at,'+9 hours')) AS last_day "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} GROUP BY user_id "
+                  f"HAVING last_day < date('now','+9 hours','-14 day'))")
+        out['churn_risk'] = int(c.fetchone()['n'] or 0)
+    except Exception:
+        out['churn_risk'] = 0
+
+    try:
+        c.execute("SELECT COUNT(*) AS n FROM charge_requests WHERE status='pending'")
+        out['pending_charges'] = int(c.fetchone()['n'] or 0)
+    except Exception:
+        out['pending_charges'] = 0
+
+    try:
+        c.execute(f"SELECT product_name, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev "
+                  f"FROM orders WHERE {OK} AND {ADMIN_EXCL} "
+                  f"GROUP BY product_name ORDER BY cnt DESC LIMIT 5")
+        out['top_products'] = [{'name': r['product_name'], 'count': int(r['cnt']),
+                                'revenue': int(r['rev'])} for r in c.fetchall()]
+    except Exception:
+        out['top_products'] = []
+
+    try:
+        c.execute("SELECT id, name, price FROM products WHERE active=1")
+        prods = c.fetchall()
+        low = []
+        for p in prods:
+            c.execute("SELECT COUNT(*) AS n FROM keys WHERE product_id=? AND IFNULL(used,0)=0 "
+                      "AND IFNULL(invalid,0)=0", (p['id'],))
+            n = int(c.fetchone()['n'] or 0)
+            if n <= 1:
+                low.append({'id': p['id'], 'name': p['name'], 'stock': n})
+        out['low_stock'] = low[:8]
+    except Exception:
+        out['low_stock'] = []
+
+    try:
+        c.execute(f"SELECT strftime('%H', datetime(created_at,'+9 hours')) AS h, "
+                  f"COALESCE(SUM(amount),0) AS rev FROM orders "
+                  f"WHERE {OK} AND {ADMIN_EXCL} AND date(created_at,'+9 hours') >= date('now','+9 hours','-6 day') "
+                  f"GROUP BY h ORDER BY h")
+        hours = {int(r['h']): int(r['rev']) for r in c.fetchall() if r['h'] is not None}
+        out['hourly'] = [{'hour': h, 'revenue': hours.get(h, 0)} for h in range(24)]
+    except Exception:
+        out['hourly'] = []
+
+    conn.close()
+
+    parts = []
+    d = out['today'].get('delta')
+    if d is not None:
+        parts.append(f"어제보다 매출 {abs(d)}% {'증가' if d >= 0 else '감소'}")
+    if out.get('top_products'):
+        parts.append(f"최고 상품 '{out['top_products'][0]['name']}'")
+    parts.append(f"재구매율 {out.get('repurchase_rate', 0)}%")
+    if out.get('low_stock'):
+        parts.append(f"품절 임박 {len(out['low_stock'])}건")
+    if out.get('pending_charges'):
+        parts.append(f"미처리 충전 {out['pending_charges']}건")
+    out['summary'] = ' · '.join(parts)
+    return out
+
+
 def count_sellable_keys(product_id):
     """판매 가능 재고 수 (사용 안 됨 + 무효 아님) — 쿠키 검사 전이라도 집계"""
     try:
