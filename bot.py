@@ -2154,6 +2154,69 @@ class CategoryPickMenu(discord.ui.Select):
             logger.warning(f"[CATALOG] 카테고리 목록 표시 실패: {e}")
 
 
+def embed_fields_text(embed, sep="\n\n"):
+    """임베드 필드를 컨테이너 본문 텍스트로 변환"""
+    try:
+        return sep.join(f"**{f.name}**\n{f.value}" for f in (embed.fields or []))
+    except Exception:
+        return ""
+
+
+def panelize(view, title, description='', body='', footer=None, accent=None, timeout=None):
+    """기존 View의 버튼/셀렉트를 ui.Container 안(ActionRow)으로 옮겨 Components V2 패널로 변환.
+
+    - 성공: ui.LayoutView 반환 (버튼이 컨테이너 안에 들어감)
+    - 실패: None 반환 → 호출부에서 기존 (embed + view) 방식으로 폴백
+    """
+    try:
+        children = [ui.TextDisplay(f"# {title}"), ui.Separator()]
+        if description:
+            children.append(ui.TextDisplay(description))
+        if body:
+            children.append(ui.TextDisplay(body))
+
+        btns = [c for c in view.children if isinstance(c, discord.ui.Button)]
+        sels = [c for c in view.children if isinstance(c, discord.ui.Select)]
+        for b in btns:
+            try:
+                b._row = None
+            except Exception:
+                pass
+        for s in sels:
+            children.append(ui.ActionRow(s))
+        for i in range(0, len(btns), 5):
+            children.append(ui.ActionRow(*btns[i:i + 5]))
+        if footer:
+            children.append(ui.Separator())
+            children.append(ui.TextDisplay(f"-# {footer}"))
+
+        lv = ui.LayoutView(timeout=timeout or (getattr(view, 'timeout', None) or 120))
+        lv.add_item(ui.Container(*children, accent_color=accent or brand_color('main')))
+        return lv
+    except Exception as e:
+        logger.warning(f"[UI] 컨테이너 패널 변환 실패 → 기존 임베드 방식 사용: {e}")
+        return None
+
+
+async def send_panel(interaction, view, embed, body=None, ephemeral=True,
+                     title=None, description=None, footer=None, accent=None):
+    """(embed + view)를 컨테이너 패널로 통합 전송. 실패 시 기존 방식으로 폴백."""
+    try:
+        _title = title or (getattr(embed, 'title', None) or 'APEX VENDING')
+        _desc = description if description is not None else (getattr(embed, 'description', '') or '')
+        _body = body if body is not None else embed_fields_text(embed)
+        _footer = footer if footer is not None else (
+            getattr(embed.footer, 'text', None) if getattr(embed, 'footer', None) else None)
+        lv = panelize(view, _title, _desc, body=_body, footer=_footer, accent=accent)
+        if lv is not None:
+            await interaction.response.send_message(view=lv, ephemeral=ephemeral)
+            return True
+    except Exception as e:
+        logger.warning(f"[UI] 패널 전송 실패 → 폴백: {e}")
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=ephemeral)
+    return False
+
+
 class CategoryPickView(discord.ui.View):
     def __init__(self, categories):
         super().__init__(timeout=180)
@@ -2688,7 +2751,7 @@ class CategorySelect(discord.ui.Select):
                     inline=False
                 )
             
-            await interaction.response.send_message(embed=embed, view=BuyProductView(cat_products), ephemeral=True)
+            await send_panel(interaction, BuyProductView(cat_products), embed)
         else:
             # 상품 직접 선택 → 구매 확인
             try:
@@ -2786,7 +2849,7 @@ class VendingButton(discord.ui.Button):
                 color=brand_color('main')
             )
             embed.set_footer(text=brand_tag('CATALOG'))
-            await interaction.response.send_message(embed=embed, view=CategoryPickView(cats), ephemeral=True)
+            await send_panel(interaction, CategoryPickView(cats), embed)
             return
 
         products = db.get_products(active_only=True)
@@ -2914,7 +2977,7 @@ class VendingButton(discord.ui.Button):
                     inline=False
                 )
         
-        await interaction.response.send_message(embed=embed, view=BuyProductView(products), ephemeral=True)
+        await send_panel(interaction, BuyProductView(products), embed)
     
     async def show_info(self, interaction):
         user = db.get_or_create_user(str(interaction.user.id), interaction.user.name)
@@ -3018,7 +3081,7 @@ class VendingButton(discord.ui.Button):
             color=brand_color('warn')
         )
         embed.set_footer(text=brand_tag('EXCHANGE'))
-        await interaction.response.send_message(embed=embed, view=ExchangePickView(orders), ephemeral=True)
+        await send_panel(interaction, ExchangePickView(orders), embed)
         return
 
         # Get ticket category
@@ -3540,10 +3603,12 @@ class QuantityModal(discord.ui.Modal):
         q = max(1, min(30, q))
         price = self.product.get('price') or 0
         view = ConfirmBuyView(self.product, quantity=q)
-        await interaction.response.send_message(
-            f"**{self.product['name']}** × **{q}개**\n"
-            f"정가 {int(price) * q:,}P · 아래에서 쿠폰/확인을 진행하세요.",
-            view=view, ephemeral=True)
+        embed = discord.Embed(
+            title=f"{self.product['name']} × {q}개",
+            description=(f"정가 **{int(price) * q:,}P**\n"
+                         "쿠폰이 있다면 아래 **쿠폰 사용**을 눌러 할인받으세요."),
+            color=brand_color('main'))
+        await send_panel(interaction, view, embed)
 
 
 class ConfirmBuyView(discord.ui.View):

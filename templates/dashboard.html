@@ -505,6 +505,111 @@
             .main { margin-left: 60px; }
         }
     </style>
+<style id="apex-premium">
+:root{
+  --apex-bg:#0b0d12; --apex-panel:#12151c; --apex-panel2:#171b23;
+  --apex-line:rgba(148,163,184,.14); --apex-txt:#eef2f8; --apex-muted:#94a1b5;
+  --apex-mint:#3ad6a5; --apex-gold:#e6b64a; --apex-danger:#ef4444;
+  --apex-radius:16px; --apex-shadow:0 20px 44px -30px rgba(0,0,0,.95);
+}
+html,body{
+  background:
+    radial-gradient(1200px 600px at 12% -12%,rgba(58,214,165,.10),transparent 62%),
+    radial-gradient(900px 520px at 96% -4%,rgba(230,182,74,.07),transparent 58%),
+    var(--apex-bg)!important;
+  color:var(--apex-txt)!important;
+  font-family:'Pretendard','-apple-system','Segoe UI','Malgun Gothic',system-ui,sans-serif!important;
+  letter-spacing:-.01em;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{letter-spacing:-.02em;color:var(--apex-txt)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(58,214,165,.45);background-clip:content-box}
+
+/* 사이드바 */
+.sidebar{
+  background:linear-gradient(180deg,#0f1219,#0a0c11)!important;
+  border-right:1px solid var(--apex-line)!important;
+  backdrop-filter:blur(10px);
+}
+.sidebar a,.sidebar button{
+  border-radius:11px!important;transition:background .18s,color .18s,transform .18s;font-weight:600;
+}
+.sidebar a:hover,.sidebar button:hover{background:rgba(58,214,165,.10)!important;color:var(--apex-mint)!important}
+.sidebar .active,.sidebar a.active{
+  background:linear-gradient(90deg,rgba(58,214,165,.18),rgba(58,214,165,.04))!important;
+  color:var(--apex-mint)!important;box-shadow:inset 3px 0 0 var(--apex-mint);
+}
+
+/* 카드 */
+.card{
+  background:linear-gradient(180deg,var(--apex-panel2),var(--apex-panel))!important;
+  border:1px solid var(--apex-line)!important;
+  border-radius:var(--apex-radius)!important;
+  box-shadow:var(--apex-shadow)!important;
+  transition:border-color .2s ease,transform .2s ease;
+}
+.card:hover{border-color:rgba(58,214,165,.26)!important}
+.card h2,.card h3{font-weight:800}
+
+/* 탭 전환 애니메이션 */
+.tab-content{animation:apexFade .3s cubic-bezier(.2,.7,.3,1)}
+@keyframes apexFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 테이블 */
+table{width:100%;border-collapse:separate!important;border-spacing:0;font-size:13.5px}
+thead th{
+  background:rgba(255,255,255,.035)!important;color:var(--apex-muted)!important;
+  font-size:11.5px!important;font-weight:800!important;text-transform:uppercase;
+  letter-spacing:.05em;padding:11px 12px!important;
+  border-bottom:1px solid var(--apex-line)!important;
+}
+tbody td{padding:11px 12px!important;border-bottom:1px solid rgba(148,163,184,.07)!important;vertical-align:middle}
+tbody tr{transition:background .16s}
+tbody tr:hover{background:rgba(58,214,165,.05)!important}
+tbody tr:last-child td{border-bottom:0!important}
+
+/* 버튼 */
+.btn{
+  border-radius:12px!important;font-weight:700!important;font-size:13px!important;
+  padding:9px 15px!important;border:1px solid transparent!important;
+  transition:transform .16s,filter .16s,box-shadow .2s!important;cursor:pointer;
+}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.07)}
+.btn:active{transform:translateY(0);filter:brightness(.97)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+.btn-sm{padding:7px 11px!important;font-size:12px!important;border-radius:10px!important}
+.btn-primary{background:linear-gradient(135deg,#3ad6a5,#23b98c)!important;color:#04241a!important;box-shadow:0 10px 24px -16px rgba(58,214,165,.9)}
+.btn-success{background:linear-gradient(135deg,#34d399,#10b981)!important;color:#04241a!important}
+.btn-danger{background:rgba(239,68,68,.13)!important;color:#ff9c9c!important;border-color:rgba(239,68,68,.30)!important}
+.btn-danger:hover{background:rgba(239,68,68,.22)!important}
+.btn-warning{background:rgba(230,182,74,.13)!important;color:#f3d189!important;border-color:rgba(230,182,74,.32)!important}
+.btn-secondary,.btn-info{background:rgba(255,255,255,.05)!important;color:var(--apex-txt)!important;border-color:var(--apex-line)!important}
+
+/* 입력 */
+input,select,textarea{
+  background:#0e1118!important;border:1px solid var(--apex-line)!important;
+  border-radius:11px!important;color:var(--apex-txt)!important;
+  padding:9px 12px!important;font-size:13px!important;transition:border-color .16s,box-shadow .16s;
+}
+input:focus,select:focus,textarea:focus{
+  outline:none!important;border-color:rgba(58,214,165,.55)!important;
+  box-shadow:0 0 0 3px rgba(58,214,165,.13)!important;
+}
+label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
+
+/* 배지 */
+.badge,.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;
+  font-size:11.5px;font-weight:800;letter-spacing:.01em;border:1px solid var(--apex-line)}
+
+@media (max-width:900px){
+  .sidebar{width:100%!important;position:static!important;border-right:0!important;border-bottom:1px solid var(--apex-line)}
+  .card{padding:16px!important}
+  table{font-size:12.5px}
+}
+</style>
 </head>
 <body>
     <div class="bg-animation"></div>
