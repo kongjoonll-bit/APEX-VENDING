@@ -378,7 +378,8 @@ def purchase_ref(order_id, user_id=""):
 
 def purchase_spec(brand, product, category, amount, buyer,
                   quantity=1, discount=0, order_id="", user_id="",
-                  purchase_id=None, at=None, description=""):
+                  purchase_id=None, at=None, description="",
+                  tier_name="", discount_rate=0):
     """구매 완료 카드 스펙"""
     category = (str(category or "").strip() or "기타")
     product = str(product or "상품")
@@ -400,9 +401,26 @@ def purchase_spec(brand, product, category, amount, buyer,
     ]
     if desc:
         rows.append(("설명", desc))
+    # 할인 표기: 등급명 + 할인율 (예: SVIP 10% (-550원))
+    try:
+        discount_rate = int(discount_rate or 0)
+    except Exception:
+        discount_rate = 0
+    if discount or discount_rate:
+        _label = str(tier_name or "").strip()
+        _parts = []
+        if _label:
+            _parts.append(_label)
+        if discount_rate:
+            _parts.append(f"{discount_rate}%")
+        _head = " ".join(_parts)
+        disc_txt = (f"{_head} (-{discount:,}원)" if _head and discount
+                    else (_head if _head else f"-{discount:,}원"))
+    else:
+        disc_txt = "없음"
     rows.extend([
         ("갯수", f"{quantity}개"),
-        ("할인", f"-{discount:,}원" if discount else "없음"),
+        ("할인", disc_txt),
     ])
     return {
         "brand": brand,

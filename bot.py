@@ -304,11 +304,19 @@ def card_image_enabled():
 
 
 async def render_purchase_card(product_name, category, amount, buyer, order_id, user_id,
-                               discount=0, description=''):
+                               discount=0, description='', tier_name='', discount_rate=0):
     '''구매 완료 카드 PNG bytes (실패 시 None → 임베드 폴백)'''
     if not card_image_enabled():
         return None
     try:
+        # 등급 정보가 없으면 유저 등급에서 자동 조회 (할인율 표기용)
+        if not tier_name or not discount_rate:
+            try:
+                _t = db.get_user_tier(user_id) or {}
+                tier_name = tier_name or (_t.get('name', '') or '')
+                discount_rate = discount_rate or (_t.get('discount', 0) or 0)
+            except Exception:
+                pass
         spec = cards.purchase_spec(
             brand=BOT_NAME,
             product=product_name,
@@ -320,6 +328,8 @@ async def render_purchase_card(product_name, category, amount, buyer, order_id, 
             order_id=order_id,
             user_id=user_id,
             description=description,
+            tier_name=tier_name,
+            discount_rate=discount_rate,
         )
         return await asyncio.to_thread(cards.render_card, spec)
     except Exception as e:
@@ -397,7 +407,7 @@ class VendingBot(commands.Bot):
         #   (필요하면 환경변수로 켤 수 있음: ENABLE_MESSAGE_CONTENT_INTENT=true / ENABLE_MEMBERS_INTENT=true)
         intents = discord.Intents.default()
         intents.message_content = _env_flag('ENABLE_MESSAGE_CONTENT_INTENT')
-        intents.members = _env_flag('ENABLE_MEMBERS_INTENT')
+        intents.members = _env_flag('ENABLE_MEMBERS_INTENT', True)
         super().__init__(command_prefix='!', intents=intents)
         self.deposit_callback = None
         self.ready_event = asyncio.Event()
@@ -517,6 +527,12 @@ class VendingBot(commands.Bot):
 
     async def on_ready(self):
         logger.info(f"Bot logged in as {self.user} (ID: {self.user.id})")
+        try:
+            logger.info(f"[INTENT] members={self.intents.members} "
+                        f"message_content={self.intents.message_content} "
+                        f"(입장 역할은 members=True 필수)")
+        except Exception:
+            pass
         try:
             db.set_setting('bot_heartbeat', str(int(time.time())))
             self.bot_loop = asyncio.get_running_loop()
@@ -1672,6 +1688,17 @@ class VendingBot(commands.Bot):
                     "  → Privileged Gateway Intents 에서 'MESSAGE CONTENT INTENT' 와 "
                     "'SERVER MEMBERS INTENT' 를 ON 으로 저장한 뒤 다시 실행하세요."
                 )
+                # members 인텐트만 미승인인 경우: 끄고 재시도 (봇은 살림)
+                try:
+                    if getattr(self.intents, 'members', False):
+                        logger.warning("[봇] SERVER MEMBERS INTENT 미승인 → members 끄고 재시도 (입장 역할 비활성)")
+                        self.intents.members = False
+                        try:
+                            self.run(token)
+                        except Exception as e2:
+                            logger.error(f"Bot run error (members off): {e2}")
+                except Exception as e3:
+                    logger.error(f"Bot retry error: {e3}")
             except Exception as e:
                 logger.error(f"Bot run error: {e}")
         thread = threading.Thread(target=_run, daemon=True)
@@ -1890,7 +1917,7 @@ class VendingBot(commands.Bot):
                 logger.warning(f"[입고알림] 채널을 찾을 수 없음: {notice_channel_id}")
                 return
 
-            total_stock = db.count_available_keys(product['id'])
+            total_stock = db.count_sellable_keys(product['id'])
 
             # 채널 안내 문구 (실시간재고 / 재고요청)
             live_ref = f"<#{stock_channel_id}>"
@@ -3619,7 +3646,8 @@ class ConfirmBuyButton(discord.ui.Button):
             interaction.user.display_name,
             order_id,
             interaction.user.id,
-            discount=discount_value,
+            discount=max(int(discount_value or 0),
+                         max(0, int(self.product.get('price') or 0) - int(final_price))),
             description=self.product.get('description', ''),
         )
 
@@ -3707,6 +3735,7 @@ class ConfirmBuyButton(discord.ui.Button):
                                 (self.product.get('category') or 'COOKIE'),
                                 final_price, interaction.user.name, order_id,
                                 str(interaction.user.id),
+                                discount=max(0, int(self.product.get('price') or 0) - int(final_price)),
                                 description=self.product.get('description', ''))
                         except Exception as _ce:
                             logger.warning(f"[구매로그] 카드 재생성 실패: {_ce}")

@@ -1498,6 +1498,21 @@ def count_reviews_today(user_id):
     return int(row['n']) if row else 0
 
 
+def count_sellable_keys(product_id):
+    """판매 가능 재고 수 (사용 안 됨 + 무효 아님) — 쿠키 검사 전이라도 집계"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute(
+            "SELECT COUNT(*) AS n FROM keys WHERE product_id = ? "
+            "AND IFNULL(used,0) = 0 AND IFNULL(invalid,0) = 0", (int(product_id),))
+        row = c.fetchone()
+        conn.close()
+        return int(row['n']) if row else 0
+    except Exception:
+        return 0
+
+
 def purge_dead_keys():
     """사용 완료 / 무효 쿠키만 정리 → (삭제 수, 설명)
 
