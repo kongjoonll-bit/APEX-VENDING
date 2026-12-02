@@ -659,6 +659,54 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
   /* 토스트 */
   #toast{left:12px!important;right:12px!important;bottom:14px!important;max-width:none!important}
 }
+
+/* ===== 모바일 정밀 보정 (겹침·비율·스크롤) ===== */
+@media (max-width:820px){
+  html,body{overflow-x:hidden!important}
+  /* 스티키 요소 겹침 제거 */
+  #apexQuick{position:static!important;top:auto!important;padding:8px 10px!important;gap:6px!important}
+  #apexQuick .btn{font-size:11px!important;padding:8px 9px!important;flex:1 1 auto;white-space:nowrap}
+  .sidebar{position:static!important}
+  /* 표: 카드 안 가로 스크롤 (레이아웃 붕괴 방지) */
+  .card{overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+  table{display:table!important;width:auto!important;min-width:520px!important;white-space:nowrap;border-spacing:0}
+  thead{display:table-header-group!important}
+  tbody{display:table-row-group!important}
+  thead tr,tbody tr{display:table-row!important}
+  th,td{display:table-cell!important}
+  #dlTable table{min-width:820px!important}
+  /* 인사이트 카드 넘침 방지 */
+  .apexKpiGrid{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))!important;gap:10px!important}
+  .apexDetailGrid{grid-template-columns:1fr!important;gap:10px!important}
+  .apexBox{min-width:0!important;max-width:100%!important;overflow:hidden!important;padding:12px!important}
+  .apexKpi{min-width:0!important;padding:12px!important}
+  .apexKpi .v{font-size:17px!important;line-height:1.3;word-break:break-word}
+  .apexKpi .s{font-size:10.5px!important}
+  /* 차트 */
+  .apexCols{height:104px!important;gap:4px!important;padding-bottom:6px!important}
+  .apexCol{flex:0 0 22px!important}
+  .apexColV{font-size:7.5px!important;margin-bottom:2px!important}
+  .apexColL{font-size:8px!important}
+  .apexHour{height:44px!important}
+  /* 막대 행(비율) 겹침 방지 */
+  .apexBarRow{gap:6px!important;font-size:11.5px!important}
+  .apexBarRow .lbl{flex:1 1 0!important;min-width:0!important;max-width:50%!important;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .apexBarRow .bar{flex:1 1 44px!important;min-width:44px!important}
+  .apexBarRow .val{flex:0 0 auto!important;white-space:nowrap;font-size:10px!important;text-align:right}
+  /* 히트맵 */
+  .apexHeat{grid-template-columns:14px repeat(24,9px)!important;gap:1px!important}
+  .apexHeat>div{height:11px!important}
+  /* 입력/이미지 */
+  #dlSearch,#apexUserFilter,#apexSearch{width:100%!important}
+  img,svg,canvas{max-width:100%!important;height:auto!important}
+  .bp,.card,[class*="grid"]{min-width:0}
+}
+@media (max-width:420px){
+  .apexKpiGrid{grid-template-columns:1fr!important}
+  .apexCol{flex:0 0 18px!important}
+  .apexKpi .v{font-size:16px!important}
+}
 </style>
 </head>
 <body>
@@ -737,6 +785,8 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
         .apexBar>i{display:block;height:100%;background:linear-gradient(90deg,#3AD6A5,#23b98c)}
         .apexHour{display:flex;align-items:flex-end;gap:2px;height:56px}
         .apexHour>i{flex:1;background:linear-gradient(180deg,#3AD6A5,rgba(58,214,165,.18));border-radius:2px;min-height:2px}
+        .apexHeat{display:grid;grid-template-columns:26px repeat(24,15px);gap:2px}
+        .apexHeat>div{height:15px;border-radius:3px}
         .apexCols{display:flex;align-items:flex-end;gap:6px;height:150px;overflow-x:auto;padding-bottom:2px}
         .apexCol{flex:1 0 42px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
         .apexColV{font-size:9.5px;color:#8b96a8;margin-bottom:3px;white-space:nowrap}
@@ -1724,7 +1774,7 @@ async function apexLoadInsights(){
     var nvr=i.new_vs_repeat||{}, fl=i.flow_30d||{};
     var hm=i.heatmap||[], hmMax=1, wd=['일','월','화','수','목','금','토'];
     hm.forEach(function(row){ row.forEach(function(v){ if(v>hmMax) hmMax=v; }); });
-    var heat='<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:26px repeat(24,15px);gap:2px">';
+    var heat='<div style="overflow-x:auto"><div class="apexHeat">';
     heat+='<div></div>';
     for(var hh=0; hh<24; hh++){
       heat+='<div style="font-size:9px;color:#8b96a8;text-align:center">'+(hh%3===0?hh:'')+'</div>';
@@ -1733,7 +1783,7 @@ async function apexLoadInsights(){
       heat+='<div style="font-size:10px;color:#8b96a8;line-height:15px">'+wd[wi]+'</div>';
       row.forEach(function(v,hi){
         var a=v?Math.max(.12,Math.min(1,v/hmMax)):0;
-        heat+='<div title="'+wd[wi]+' '+hi+'시 · '+apexFmt(v)+'원" style="height:15px;border-radius:3px;'+
+        heat+='<div title="'+wd[wi]+' '+hi+'시 · '+apexFmt(v)+'원" style="'+
               'background:rgba(58,214,165,'+a+')"></div>';
       });
     });
