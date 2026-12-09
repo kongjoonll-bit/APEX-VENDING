@@ -918,8 +918,12 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
       document.getElementById('pdStock').textContent='재고 '+cur.stock+'개';
       document.getElementById('pdPid').value=cur.id;
       var pic=document.getElementById('pdPic');
-      pic.style.display=''; pic.src=cur.img;
-      pic.onerror=function(){ pic.style.display='none'; };
+      pic.style.display=''; pic.dataset.f='';
+      pic.onerror=function(){
+        if(!this.dataset.f){ this.dataset.f='1'; this.src='/static/products/default.png'; }
+        else { this.style.display='none'; }
+      };
+      pic.src=cur.img;
       render();
       back.style.display='flex';
     });
