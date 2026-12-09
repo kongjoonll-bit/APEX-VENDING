@@ -182,7 +182,15 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 22px">
     <input id="q" placeholder="🔍 쿠키 검색 (예: 로벅, 입양, 프리미엄)" autocomplete="off"
-      style="flex:1;min-width:220px">
+      style="flex:1;min-width:200px">
+    <select id="sortSel" style="flex:0 0 150px;padding:11px 12px;border-radius:12px;
+      background:#0c1118;color:#eef2f8;border:1px solid rgba(148,163,184,.2);font-weight:700;font-size:13px">
+      <option value="rec">추천순</option>
+      <option value="stock">재고 많은순</option>
+      <option value="price_desc">가격 높은순</option>
+      <option value="price_asc">가격 낮은순</option>
+      <option value="hot">인기순</option>
+    </select>
     <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">
       💬 디스코드 서버 참여</a>
   </div>
@@ -860,10 +868,15 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
        border-radius:20px;padding:18px;position:relative;animation:up .25s ease">
     <button onclick="pdClose()" style="position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;
       border:0;background:rgba(255,255,255,.08);color:#cbd5e1;cursor:pointer;font-size:15px">✕</button>
-    <div id="pdImg" style="aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:#111827;
+    <div id="pdImg" style="position:relative;aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:#111827;
          display:grid;place-items:center;margin-bottom:14px">
       <img id="pdPic" src="" alt="" style="width:100%;height:100%;object-fit:cover"
            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/static/products/default.png';}else{this.style.display='none'}">
+      <div id="pdArt" style="position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 14px;
+           text-align:center;font-family:'LevelUp','Recipekorea',sans-serif;font-weight:400;
+           font-size:20px;line-height:1.2;color:#fff;
+           -webkit-text-stroke:1.6px rgba(10,12,20,.85);paint-order:stroke fill;
+           text-shadow:0 3px 16px rgba(0,0,0,.95),0 0 24px rgba(56,189,248,.55)"></div>
     </div>
     <h3 id="pdName" style="margin:0 0 10px;font-size:16px;font-weight:900;letter-spacing:-.02em"></h3>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
@@ -915,6 +928,7 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
            stock:Number(card.dataset.stock||0), img:card.dataset.img};
       qty=1;
       document.getElementById('pdName').textContent=cur.name;
+      document.getElementById('pdArt').textContent=cur.name;
       document.getElementById('pdStock').textContent='재고 '+cur.stock+'개';
       document.getElementById('pdPid').value=cur.id;
       var pic=document.getElementById('pdPic');
@@ -938,6 +952,24 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
   });
   back.addEventListener('click', function(e){ if(e.target===back) pdClose(); });
   document.addEventListener('keydown', function(e){ if(e.key==='Escape') pdClose(); });
+
+  /* 정렬: 추천 / 재고 / 가격 / 인기 */
+  var sel=document.getElementById('sortSel'), grid=document.getElementById('grid');
+  if(sel && grid){
+    var orig=Array.prototype.slice.call(grid.children);
+    sel.addEventListener('change', function(){
+      var v=sel.value, arr=orig.slice();
+      if(v==='price_desc') arr.sort(function(a,b){ return (+b.dataset.price)-(+a.dataset.price); });
+      else if(v==='price_asc') arr.sort(function(a,b){ return (+a.dataset.price)-(+b.dataset.price); });
+      else if(v==='stock') arr.sort(function(a,b){ return (+b.dataset.stock)-(+a.dataset.stock); });
+      else if(v==='hot') arr.sort(function(a,b){
+        var ha=a.querySelector('.hit')?1:0, hb=b.querySelector('.hit')?1:0;
+        if(hb!==ha) return hb-ha;
+        return (+b.dataset.stock)-(+a.dataset.stock);
+      });
+      arr.forEach(function(el){ grid.appendChild(el); });
+    });
+  }
 })();
 </script>
 </body>
