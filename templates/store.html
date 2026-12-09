@@ -644,6 +644,52 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
+<style id="apex-mobile">
+@media (max-width: 640px){
+  main{padding:16px 12px 92px!important}
+  /* 상품 2열 */
+  .grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important}
+  .card{padding:9px!important;border-radius:14px!important}
+  .card h3{font-size:12.5px!important;line-height:1.3}
+  .thumb{border-radius:10px!important;aspect-ratio:1/1!important}
+  .thumbArt{font-size:15px!important;padding:0 6px 13px!important;
+    -webkit-text-stroke:1.2px rgba(10,12,20,.9)!important;line-height:1.15}
+  .thumb:after{font-size:7px!important;left:7px;bottom:6px;letter-spacing:.1em}
+  .hit{font-size:7.5px!important;padding:3px 6px!important;top:6px;right:6px}
+  .desc{display:none!important}
+  .price{margin-top:8px!important;gap:4px!important}
+  .price b{font-size:15.5px!important}
+  .price s{font-size:9.5px!important}
+  .price em{display:none!important}
+  .stk{width:21px!important;height:21px!important;font-size:8.5px!important}
+  .btn.full{padding:9px 8px!important;font-size:11.5px!important;border-radius:10px!important}
+  /* 하단 탭바 (상품 / 후기 / 내 정보) */
+  .nav-links{display:flex!important;position:fixed!important;left:0;right:0;bottom:0;z-index:80;
+    justify-content:space-around;gap:0;margin:0!important;
+    background:rgba(6,9,14,.97);backdrop-filter:blur(16px);border-top:1px solid var(--line);
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .nav-links a{flex:1;text-align:center;font-size:11.5px;font-weight:800;padding:9px 4px!important;
+    border-radius:10px;color:#9aa7ba;margin:0 2px}
+  .nav-links a:active,.nav-links a.on{background:rgba(58,214,165,.13);color:#7ff0bb}
+  .sticky-buy{display:none!important}
+  .hero{padding:18px 0 14px!important}
+  .hero h1{font-size:26px!important}
+  .hero p{font-size:13px!important}
+  .hero .badge{font-size:10.5px;padding:6px 10px}
+  .sec-head h2{font-size:16px!important}
+  .cats{gap:6px!important}
+  .cat{font-size:11px!important;padding:7px 10px!important}
+  .tick-in span{font-size:11px!important}
+  .box{padding:14px!important;border-radius:14px!important}
+  #q{font-size:13px!important}
+}
+@media (max-width: 380px){
+  .thumbArt{font-size:13.5px!important}
+  .card h3{font-size:11.5px!important}
+  .price b{font-size:14.5px!important}
+}
+</style>
+
 <script>
 (function(){
   var d=document;
