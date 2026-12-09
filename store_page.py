@@ -349,8 +349,8 @@ def me_page():
     return render_template_string(
         TEMPLATE, page='me', me=me, products=[], cats=[], rate=0, orders=orders,
         deliveries=deliveries, charges=charges, fmt=_fmt, csrf=_csrf(), base=_base_url(),
-        err=None, ok=None, reviews=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
-
+        err=request.args.get('err'), ok=request.args.get('ok'), reviews=[],
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 @BP.route('/reviews')
 def reviews_page():
@@ -651,6 +651,74 @@ def do_login():
         return redirect(url_for('store.page_login', err='bad'))
     _login_success(row['username'], row['discord_id'])
     return redirect(url_for('store.index', ok='login'))
+
+
+@BP.route('/account/password', methods=['POST'])
+@login_required
+def change_pw():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('chpw:' + _ip(), 5, 600):
+        return redirect(url_for('store.me_page', err='slow'))
+    cur = request.form.get('current') or ''
+    new = request.form.get('new') or ''
+    new2 = request.form.get('new2') or ''
+    u = session.get('store_name') or ''
+    if len(new) < 8 or new != new2:
+        return redirect(url_for('store.me_page', err='pw'))
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT pw_hash, salt FROM store_accounts WHERE username=?", (u,))
+        row = c.fetchone()
+        if not row or not hmac.compare_digest(_pw_hash(cur, row['salt']), row['pw_hash']):
+            conn.close()
+            return redirect(url_for('store.me_page', err='cur'))
+        salt = secrets.token_hex(16)
+        c.execute("UPDATE store_accounts SET pw_hash=?, salt=? WHERE username=?",
+                  (_pw_hash(new, salt), salt, u))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] chpw: {ex}")
+        return redirect(url_for('store.me_page', err='save'))
+    try:
+        db.log_action(u, '웹 비밀번호 변경', '')
+    except Exception:
+        pass
+    return redirect(url_for('store.me_page', ok='pw'))
+
+
+@BP.route('/account/discord', methods=['POST'])
+@login_required
+def change_discord():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('chdc:' + _ip(), 5, 600):
+        return redirect(url_for('store.me_page', err='slow'))
+    did = (request.form.get('discord_id') or '').strip()
+    if did and not did.isdigit():
+        return redirect(url_for('store.me_page', err='disid'))
+    u = session.get('store_name') or ''
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("UPDATE store_accounts SET discord_id=? WHERE username=?", (did or None, u))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] chdiscord: {ex}")
+        return redirect(url_for('store.me_page', err='save'))
+    session['store_uid'] = did if did else f"web:{u.lower()}"
+    try:
+        db.get_or_create_user(session['store_uid'], u)
+    except Exception:
+        pass
+    try:
+        db.log_action(u, '디스코드 ID 변경', did or '해제')
+    except Exception:
+        pass
+    return redirect(url_for('store.me_page', ok='discord'))
 
 
 # ============ 등록 ============
