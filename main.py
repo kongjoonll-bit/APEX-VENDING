@@ -887,6 +887,47 @@ def _hidden_admin_routes():
     abort(404)
 
 
+_ADMIN_2FA_SENT = {'at': 0}
+
+
+def _render_2fa(error=''):
+    return f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>관리자 인증</title>
+<style>body{{margin:0;background:#070a10;color:#eef2f8;font-family:system-ui,'Malgun Gothic',sans-serif;
+display:grid;place-items:center;min-height:100vh}}form{{width:min(360px,90vw);background:#11161f;
+border:1px solid rgba(148,163,184,.18);border-radius:18px;padding:26px}}
+h2{{margin:0 0 6px;font-size:18px}}p{{margin:0 0 16px;font-size:12.5px;color:#8d99ad;line-height:1.6}}
+input{{width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid rgba(148,163,184,.2);
+background:#0b1017;color:#fff;font-size:20px;letter-spacing:.35em;text-align:center;font-weight:800}}
+button{{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;cursor:pointer;font-weight:800;
+background:linear-gradient(135deg,#3ad6a5,#20b98a);color:#03271c;font-size:14px}}
+.err{{color:#ff9f9f;font-size:12px;margin-top:10px}}</style></head><body>
+<form method="post" action="/{ADMIN_PATH}/login/2fa">
+<h2>2차 인증</h2>
+<p>디스코드 DM으로 받은 <b>6자리 번호</b>를 입력하세요.<br>(10분 만료 · 발송은 10분에 1회)</p>
+<input name="code" inputmode="numeric" maxlength="6" autofocus required>
+<button>인증하고 로그인</button>
+{'<div class="err">' + error + '</div>' if error else ''}
+</form></body></html>"""
+
+
+@app.route(f'/{ADMIN_PATH}/login/2fa', methods=['POST'])
+def login_2fa():
+    if not session.get('pre_admin_login'):
+        return redirect(url_for('login'))
+    code = (request.form.get('code') or '').strip()
+    real = str(session.get('admin_2fa_code') or '')
+    exp = float(session.get('admin_2fa_exp') or 0)
+    if not real or code != real or exp < time.time():
+        return _render_2fa('인증번호가 올바르지 않거나 만료되었습니다.')
+    remember = bool(session.get('pre_admin_remember'))
+    session.clear()
+    session['admin_logged_in'] = True
+    session.permanent = remember
+    logger.info("[2FA] 관리자 2차 인증 성공")
+    return redirect(url_for('dashboard'))
+
+
 @app.route(f'/{ADMIN_PATH}/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -899,9 +940,49 @@ def login():
 
         if _sec.verify_password(stored, password):
             _sec.login_limiter.reset(ip)
+            remember = bool(request.form.get('remember'))
+
+            # ── 관리자 2차 인증 (DM 코드, 계정당 10분 1회 발송) ──
+            twofa_on = str(db.get_setting('admin_2fa_enabled', '1')).strip().lower() in ('1', 'true', 'on', 'yes')
+            if twofa_on:
+                try:
+                    aid = ''
+                    try:
+                        admins = db.get_admins() or []
+                        if admins:
+                            aid = str(admins[0]['user_id'])
+                    except Exception:
+                        aid = ''
+                    aid = aid or str(db.get_setting('admin_2fa_discord_id', '') or '').strip()
+                    if not aid.isdigit():
+                        # 받을 관리자 ID가 없으면 2FA 생략 (잠금 방지)
+                        logger.warning("[2FA] 대상 디스코드 ID 없음 → 2FA 생략")
+                    else:
+                        session['pre_admin_login'] = True
+                        session['pre_admin_remember'] = remember
+                        code = str(session.get('admin_2fa_code') or '')
+                        exp = float(session.get('admin_2fa_exp') or 0)
+                        if (not code) or exp < time.time():
+                            if time.time() - float(_ADMIN_2FA_SENT.get('at', 0) or 0) < 600:
+                                return _render_2fa('인증번호는 10분에 1회만 발송됩니다. 잠시 후 다시 시도해주세요.')
+                            code = f"{secrets.randbelow(900000) + 100000}"
+                            session['admin_2fa_code'] = code
+                            session['admin_2fa_exp'] = time.time() + 600
+                            _ADMIN_2FA_SENT['at'] = time.time()
+                            ok = send_dm_with_file(aid, None, content=(
+                                f"**APEX 관리자 로그인 인증**\n인증번호: `{code}`\n"
+                                f"10분 내 입력하세요. 본인이 요청하지 않았다면 즉시 비밀번호를 변경하세요."))
+                            if not ok:
+                                logger.warning("[2FA] DM 발송 실패")
+                        return _render_2fa('')
+
             session.clear()                     # 세션 고정(fixation) 방지
-            session.permanent = True
             session['admin_logged_in'] = True
+            session.permanent = bool(remember)
+            try:
+                app.config.setdefault('PERMANENT_SESSION_LIFETIME', _timedelta(days=30))
+            except Exception:
+                pass
             # 평문으로 저장돼 있으면 즉시 해시로 교체
             if not _sec.is_hashed(stored):
                 db.set_setting('admin_password', _sec.hash_password(password))

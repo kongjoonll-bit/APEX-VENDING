@@ -210,7 +210,6 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <div class="prow">
         <div class="price">
           <b>{{ fmt(p.price) }}<span style="font-size:11.5px;font-weight:800;color:#8d99ad">원</span></b>
-          {% if rate %}<s>{{ fmt(p.price) }}</s>{% endif %}
         </div>
         <span class="stk {% if p.stock <= 0 %}o{% elif p.stock <= 2 %}l{% endif %}">{{ p.stock }}</span>
       </div>
@@ -864,7 +863,7 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
     <div id="pdImg" style="aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:#111827;
          display:grid;place-items:center;margin-bottom:14px">
       <img id="pdPic" src="" alt="" style="width:100%;height:100%;object-fit:cover"
-           onerror="this.style.display='none'">
+           onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/static/products/default.png';}else{this.style.display='none'}">
     </div>
     <h3 id="pdName" style="margin:0 0 10px;font-size:16px;font-weight:900;letter-spacing:-.02em"></h3>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
