@@ -50,6 +50,10 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
 </style>
 </head>
 <body>
+<div style="position:fixed;inset:0;z-index:-3;background:url('/static/products/default.png') center center/cover no-repeat;
+     opacity:.9"></div>
+<div style="position:fixed;inset:0;z-index:-2;
+     background:linear-gradient(180deg,rgba(5,7,12,.55) 0%,rgba(5,7,12,.88) 38%,#05070c 76%)"></div>
 <div class="bgwrap"></div>
 <style>
 .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:26px 0 12px;flex-wrap:wrap}
@@ -128,17 +132,9 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
 <main>
 {% if page == 'home' %}
-  <section class="hero" style="position:relative;overflow:hidden;border-radius:0;
-       margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);
-       padding:66px calc(50vw - 50% + 22px) 54px">
-    <div style="position:absolute;inset:0;z-index:0">
-      <div style="position:absolute;inset:0;background:url('/static/products/default.png') center/cover;
-           opacity:.75"></div>
-      <div style="position:absolute;inset:0;
-           background:linear-gradient(90deg,rgba(6,8,14,.96) 0%,rgba(6,8,14,.82) 48%,rgba(6,8,14,.55) 100%)"></div>
-      <div style="position:absolute;inset:0;
-           background:linear-gradient(180deg,rgba(6,8,14,.35) 0%,rgba(5,7,12,.15) 40%,rgba(5,7,12,.95) 100%)"></div>
-    </div>
+  <section class="hero" style="position:relative">
+    <div style="position:absolute;inset:0;z-index:0;
+         background:linear-gradient(90deg,rgba(5,7,12,.55) 0%,rgba(5,7,12,.15) 55%,transparent 100%)"></div>
     <div style="position:relative;z-index:1;display:flex;gap:26px;align-items:center;justify-content:space-between;flex-wrap:wrap">
       <div style="flex:1;min-width:260px">
         <h1 style="font-size:clamp(30px,5vw,46px);line-height:1.06">
@@ -248,8 +244,56 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 {% endif %}
 
 {% if page == 'login' %}
-  <div style="max-width:440px;margin:6vh auto 0">
-    <div class="box" style="padding:28px 24px">
+  <style>
+  .loginWrap{max-width:940px;margin:5vh auto 0;display:grid;grid-template-columns:1fr 400px;
+    gap:16px;align-items:stretch}
+  .loginLeft{position:relative;border-radius:20px;overflow:hidden;padding:34px 30px;
+    border:1px solid rgba(148,163,184,.16);
+    background:linear-gradient(150deg,rgba(30,22,54,.94),rgba(10,14,22,.96))}
+  .loginLeft:after{content:'';position:absolute;inset:0;
+    background:radial-gradient(420px circle at 85% 0%,rgba(139,92,246,.35),transparent 62%),
+               radial-gradient(360px circle at 0% 100%,rgba(58,214,165,.22),transparent 60%)}
+  .loginLeft>*{position:relative;z-index:1}
+  .feature{display:flex;gap:11px;align-items:flex-start;margin-top:16px}
+  .feature b{display:block;font-size:13px;color:#eef2f8}
+  .feature span{display:block;font-size:11.5px;color:#8d99ad;margin-top:2px;line-height:1.5}
+  .feature i{width:30px;height:30px;flex:0 0 30px;border-radius:10px;display:grid;place-items:center;
+    font-style:normal;font-size:14px;background:rgba(58,214,165,.12);
+    border:1px solid rgba(58,214,165,.28);color:#7ff0bb}
+  .loginRight{background:rgba(13,17,25,.92);border:1px solid rgba(148,163,184,.16);
+    border-radius:20px;padding:24px 22px;backdrop-filter:blur(10px)}
+  .loginRight input{background:#0a0f16}
+  @media(max-width:860px){.loginWrap{grid-template-columns:1fr;margin-top:2vh}.loginLeft{padding:24px 20px}}
+  </style>
+
+  <div class="loginWrap">
+    <div class="loginLeft">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
+        <svg viewBox="0 0 64 64" style="width:34px;height:34px">
+          <defs><linearGradient id="lg2" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>
+          <path d="M32 12 L52 56 H40 L32 36 L24 56 H12 Z" fill="url(#lg2)"/>
+          <rect x="21" y="41" width="22" height="6" rx="3" fill="#f5c64a"/>
+        </svg>
+        <div style="font-size:17px;font-weight:900;letter-spacing:-.03em">
+          APEX <span style="color:#a78bfa">로블쿠키</span></div>
+      </div>
+      <h2 style="margin:0 0 8px;font-size:26px;font-weight:900;line-height:1.25;letter-spacing:-.04em">
+        검증된 쿠키를<br>가장 빠르게</h2>
+      <p style="margin:0;color:#9aa7ba;font-size:13px;line-height:1.7">
+        가입 즉시 포인트 충전 · 24시간 자동 배송</p>
+      <div style="margin-top:22px">
+        <div class="feature"><i>⚡</i><div><b>즉시 자동 배송</b>
+          <span>결제하면 바로 전달 페이지와 PIN이 발급됩니다</span></div></div>
+        <div class="feature"><i>🔐</i><div><b>PIN 이중 보호</b>
+          <span>전달 페이지는 PIN을 모르면 열 수 없습니다</span></div></div>
+        <div class="feature"><i>🤝</i><div><b>디스코드 연동</b>
+          <span>디스코드 ID를 등록하면 봇과 포인트를 공유합니다</span></div></div>
+      </div>
+    </div>
+
+    <div class="loginRight">
+    <div style="padding:0">
       <div style="width:52px;height:52px;margin:0 auto 16px;border-radius:16px;border:1.5px solid var(--mint);
         display:grid;place-items:center;color:var(--mint);font-weight:900;font-size:20px">A</div>
       <h2 style="margin:0 0 18px;font-size:19px;font-weight:900;text-align:center">로그인</h2>
@@ -285,6 +329,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       </form>
       <p class="glassnote" style="margin:12px 0 0">
         디스코드 ID를 입력하면 봇과 <b>같은 포인트</b>를 사용합니다. 비워두면 사이트 전용 계정이 됩니다.</p>
+    </div>
     </div>
   </div>
 {% endif %}
