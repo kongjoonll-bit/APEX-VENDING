@@ -118,7 +118,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
   <div class="nav-links"><a href="/store">상품</a><a href="/store/reviews">후기</a>
-    {% if me %}<a href="/store/me">내 정보</a>{% endif %}</div>
+    {% if me %}<a href="/store/cart">장바구니</a><a href="/store/me">내 정보</a>{% endif %}</div>
   <div class="spacer"></div>
   {% if me %}
     <span class="chip">🪙 <b>{{ fmt(me.balance) }}</b> P</span>
@@ -196,7 +196,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
   <div class="grid" id="grid">
   {% for p in products %}
-    <div class="card" data-cat="{{ p.category }}">
+    <div class="card" data-cat="{{ p.category }}" data-id="{{ p.id }}" data-name="{{ p.name }}"
+         data-price="{{ p.price }}" data-stock="{{ p.stock }}" data-img="/static/products/{{ p.id }}.png">
       <div class="thumb">
         <img src="/static/products/{{ p.id }}.png" alt="{{ p.name }}" loading="lazy"
              onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/static/products/default.png';}else{this.remove();}">
@@ -467,6 +468,45 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
     </tbody></table>
   {% else %}<p style="color:var(--muted);font-size:12.5px">주문 내역이 없습니다.</p>{% endif %}
   </div>
+{% endif %}
+
+{% if page == 'cart' %}
+  <div class="sec-head" style="margin-top:6px">
+    <div><h2>장바구니</h2><p>{{ cart_items|length }}개 상품 · 보유 {{ fmt(balance) }}P</p></div>
+    <a class="btn btn-ghost" href="/store">계속 쇼핑</a>
+  </div>
+  {% if err == 'empty' %}<p style="color:#ff9f9f;font-size:12.5px">장바구니가 비어 있습니다.</p>{% endif %}
+  {% if err == 'point' %}<p style="color:#ff9f9f;font-size:12.5px">포인트가 부족합니다.</p>{% endif %}
+  {% if err == 'stock' %}<p style="color:#ff9f9f;font-size:12.5px">일부 상품 재고가 부족합니다.</p>{% endif %}
+  {% if cart_items %}
+  <div class="box">
+    <table><thead><tr><th>상품</th><th>수량</th><th>금액</th><th></th></tr></thead><tbody>
+    {% for it in cart_items %}
+      <tr>
+        <td>{{ it.name }}</td>
+        <td>{{ it.qty }}개</td>
+        <td><b>{{ fmt(it.sub) }}원</b></td>
+        <td style="text-align:right">
+          <form method="post" action="/store/cart/remove" style="margin:0">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="pid" value="{{ it.id }}">
+            <button class="btn btn-ghost" style="padding:6px 11px;font-size:11.5px">삭제</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px">
+      <div style="font-size:13px;color:#8b96a8">총 결제
+        <b style="font-size:19px;color:#fff;margin-left:6px">{{ fmt(cart_total) }}원</b></div>
+      <form method="post" action="/store/cart/checkout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn btn-primary" {% if cart_total > balance %}disabled{% endif %}>
+          {% if cart_total > balance %}포인트 부족{% else %}전체 구매{% endif %}</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
 {% endif %}
 
 {% if page == 'reviews' %}
@@ -813,6 +853,88 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
       var f=d.querySelector('.cats'); if(f) f.scrollIntoView({behavior:'smooth',block:'center'});
     }
   });
+})();
+</script>
+<div id="pdBack" style="position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
+     background:rgba(4,6,10,.72);backdrop-filter:blur(6px);padding:16px">
+  <div id="pdCard" style="width:100%;max-width:420px;background:#0d1119;border:1px solid rgba(148,163,184,.18);
+       border-radius:20px;padding:18px;position:relative;animation:up .25s ease">
+    <button onclick="pdClose()" style="position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;
+      border:0;background:rgba(255,255,255,.08);color:#cbd5e1;cursor:pointer;font-size:15px">✕</button>
+    <div id="pdImg" style="aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:#111827;
+         display:grid;place-items:center;margin-bottom:14px">
+      <img id="pdPic" src="" alt="" style="width:100%;height:100%;object-fit:cover"
+           onerror="this.style.display='none'">
+    </div>
+    <h3 id="pdName" style="margin:0 0 10px;font-size:16px;font-weight:900;letter-spacing:-.02em"></h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div id="pdPrice" style="font-size:22px;font-weight:900;color:#a78bfa"></div>
+      <div id="pdStock" style="font-size:11.5px;color:#8b96a8"></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;align-items:center;border:1px solid rgba(148,163,184,.2);border-radius:12px;overflow:hidden">
+        <button onclick="pdQty(-1)" style="width:38px;height:42px;border:0;background:transparent;color:#cbd5e1;
+          cursor:pointer;font-size:17px">−</button>
+        <input id="pdQ" value="1" readonly style="width:44px;text-align:center;border:0;background:transparent;
+          color:#fff;font-weight:800;font-size:14px">
+        <button onclick="pdQty(1)" style="width:38px;height:42px;border:0;background:transparent;color:#cbd5e1;
+          cursor:pointer;font-size:17px">＋</button>
+      </div>
+      <button id="pdBuy" class="btn btn-primary" style="flex:1;height:42px">구매</button>
+    </div>
+    <form id="pdCart" method="post" action="/store/cart/add" style="margin-top:9px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="pid" id="pdPid">
+      <input type="hidden" name="qty" id="pdQtyIn" value="1">
+      <button class="btn btn-ghost" style="width:100%;height:42px">🛒 장바구니</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  var cur=null, qty=1;
+  var back=document.getElementById('pdBack');
+  window.pdClose=function(){ back.style.display='none'; };
+  function fmt(n){ return Number(n||0).toLocaleString('ko-KR'); }
+  function render(){
+    document.getElementById('pdQ').value=qty;
+    document.getElementById('pdQtyIn').value=qty;
+    document.getElementById('pdPrice').textContent=fmt(cur.price*qty)+'원';
+    document.getElementById('pdBuy').disabled=(cur.stock<=0);
+    document.getElementById('pdBuy').textContent=(cur.stock<=0)?'품절':'구매';
+  }
+  window.pdQty=function(d){
+    if(!cur) return;
+    qty=Math.max(1, Math.min(Math.min(cur.stock||1,5), qty+d));
+    render();
+  };
+  document.querySelectorAll('#grid .card').forEach(function(card){
+    card.addEventListener('click', function(ev){
+      if(ev.target.closest('form')) return;
+      cur={id:card.dataset.id, name:card.dataset.name, price:Number(card.dataset.price||0),
+           stock:Number(card.dataset.stock||0), img:card.dataset.img};
+      qty=1;
+      document.getElementById('pdName').textContent=cur.name;
+      document.getElementById('pdStock').textContent='재고 '+cur.stock+'개';
+      document.getElementById('pdPid').value=cur.id;
+      var pic=document.getElementById('pdPic');
+      pic.style.display=''; pic.src=cur.img;
+      pic.onerror=function(){ pic.style.display='none'; };
+      render();
+      back.style.display='flex';
+    });
+  });
+  document.getElementById('pdBuy').addEventListener('click', function(){
+    if(!cur) return;
+    var f=document.createElement('form');
+    f.method='post'; f.action='/store/buy/'+cur.id;
+    f.innerHTML='<input type="hidden" name="csrf" value="{{ csrf }}">'+
+                '<input type="hidden" name="qty" value="'+qty+'">';
+    document.body.appendChild(f); f.submit();
+  });
+  back.addEventListener('click', function(e){ if(e.target===back) pdClose(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape') pdClose(); });
 })();
 </script>
 </body>

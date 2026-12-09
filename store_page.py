@@ -854,6 +854,177 @@ def discord_unlink():
     return redirect(url_for('store.me_page', ok='unlinked'))
 
 
+def _do_purchase(uid, name, pid, qty=1):
+    """구매 실행(장바구니용) → (ok, links, err)"""
+    qty = max(1, min(5, int(qty or 1)))
+    product = None
+    for p in db.get_products(active_only=True):
+        if int(p['id']) == int(pid):
+            product = p
+            break
+    if not product:
+        return False, [], 'noprod'
+    try:
+        stock = db.count_sellable_keys(pid)
+    except Exception:
+        stock = 0
+    if stock < qty:
+        return False, [], 'stock'
+    unit = int(product['price'] or 0)
+    try:
+        rate = int(db.get_tier_discount(uid) or 0)
+        if rate:
+            unit = max(0, round(unit * (100 - rate) / 100))
+    except Exception:
+        pass
+    total = unit * qty
+    try:
+        if total > 0 and not db.deduct_balance(uid, total, trans_type='purchase',
+                                               description=f"웹 구매 {product['name']} x{qty}"):
+            return False, [], 'point'
+        order_id = db.create_order(uid, name, pid, product['name'], total)
+    except Exception as ex:
+        logger.warning(f"[store] cart order: {ex}")
+        return False, [], 'order'
+    keys = []
+    for _ in range(qty):
+        try:
+            k = db.get_available_key(pid)
+        except Exception:
+            k = None
+        if not k:
+            break
+        try:
+            conn = db.get_conn()
+            c = conn.cursor()
+            c.execute('UPDATE keys SET used=1, order_id=? WHERE id=?', (order_id, k['id']))
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+        keys.append(k)
+    if not keys:
+        try:
+            db.add_balance(uid, name, total, trans_type='refund', description='재고 소진 환불')
+            db.update_order_status(order_id, 'cancelled')
+        except Exception:
+            pass
+        return False, [], 'stock'
+    try:
+        db.update_order_status(order_id, 'completed', key_id=keys[0]['id'])
+    except Exception:
+        pass
+    links = []
+    for k in keys:
+        content, fname, fdata = '', '', None
+        try:
+            if (k.get('file_size') or 0) > 0:
+                got = db.get_key_file(k['id'])
+                if got:
+                    fname, fdata = got
+                    content = fdata.decode('utf-8', errors='ignore')
+            else:
+                content = (k.get('key_value') or '').strip()
+        except Exception:
+            content = (k.get('key_value') or '').strip()
+        try:
+            token, pin = db.create_delivery(order_id, uid, product['name'], content=content,
+                                           file_name=fname, file_data=fdata, amount=total)
+            links.append({'url': f"/p/{token}", 'pin': pin, 'name': product['name']})
+        except Exception as ex:
+            logger.warning(f"[store] cart delivery: {ex}")
+    _notify_purchase(order_id, name, product['name'], total, len(keys))
+    return True, links, ''
+
+
+@BP.route('/cart/add', methods=['POST'])
+@login_required
+def cart_add():
+    if not _check_csrf():
+        abort(400)
+    try:
+        pid = int(request.form.get('pid') or 0)
+        qty = max(1, min(5, int(request.form.get('qty') or 1)))
+    except Exception:
+        return redirect(url_for('store.index'))
+    if pid:
+        cart = dict(session.get('cart') or {})
+        cart[str(pid)] = min(5, int(cart.get(str(pid), 0)) + qty)
+        session['cart'] = cart
+    return redirect(url_for('store.index', ok='cart'))
+
+
+@BP.route('/cart', methods=['GET'])
+@login_required
+def cart_page():
+    me = _me()
+    cart = session.get('cart') or {}
+    prod = {int(p['id']): p for p in db.get_products(active_only=True)}
+    try:
+        rate = int(db.get_tier_discount(_uid()) or 0)
+    except Exception:
+        rate = 0
+    items, total = [], 0
+    for pid, q in cart.items():
+        p = prod.get(int(pid))
+        if not p:
+            continue
+        unit = int(p['price'] or 0)
+        if rate:
+            unit = max(0, round(unit * (100 - rate) / 100))
+        sub = unit * int(q)
+        total += sub
+        items.append({'id': p['id'], 'name': p['name'], 'qty': int(q), 'unit': unit, 'sub': sub})
+    try:
+        bal = int(db.get_balance(_uid()) or 0)
+    except Exception:
+        bal = 0
+    return render_template_string(
+        TEMPLATE, page='cart', me=me, products=[], cats=[], rate=rate, fmt=_fmt,
+        csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
+        base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
+        cart_items=items, cart_total=total, balance=bal, hot_ids=[], live=[], stats={},
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/cart/remove', methods=['POST'])
+@login_required
+def cart_remove():
+    if not _check_csrf():
+        abort(400)
+    cart = dict(session.get('cart') or {})
+    cart.pop(str(request.form.get('pid') or ''), None)
+    session['cart'] = cart
+    return redirect(url_for('store.cart_page'))
+
+
+@BP.route('/cart/checkout', methods=['POST'])
+@login_required
+def cart_checkout():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('co:' + _ip(), 10, 60):
+        abort(429)
+    cart = dict(session.get('cart') or {})
+    if not cart:
+        return redirect(url_for('store.cart_page', err='empty'))
+    uid, name = str(_uid()), session.get('store_name') or 'user'
+    links, fails = [], []
+    for pid, q in list(cart.items()):
+        ok, ls, err = _do_purchase(uid, name, int(pid), int(q))
+        if ok:
+            links.extend(ls)
+            cart.pop(pid, None)
+        else:
+            fails.append(err)
+    session['cart'] = cart
+    if links:
+        session['store_deliveries'] = (links + (session.get('store_deliveries') or []))[:20]
+    if not links:
+        return redirect(url_for('store.cart_page', err=(fails[0] if fails else 'fail')))
+    return redirect(url_for('store.me_page', ok='buy'))
+
+
 # ============ 등록 ============
 def register(app):
     try:
