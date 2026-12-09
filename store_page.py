@@ -385,6 +385,18 @@ def do_charge():
     depositor = (request.form.get('depositor') or '').strip()[:20] or (session.get('store_name') or 'user')[:20]
     if amount < 1000 or amount > 500000:
         return redirect(url_for('store.me_page', err='amount'))
+    # 중복 충전 요청 방지: 대기 중인 요청이 있으면 추가 생성 금지 (1입금 多요청 악용 차단)
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) AS n FROM charge_requests WHERE user_id=? AND status='pending'",
+                  (str(_uid()),))
+        pending = int(c.fetchone()['n'] or 0)
+        conn.close()
+    except Exception:
+        pending = 0
+    if pending > 0:
+        return redirect(url_for('store.me_page', err='pending'))
     try:
         rid = db.create_charge_request(str(_uid()), session.get('store_name') or 'user',
                                       depositor, amount)
@@ -604,7 +616,7 @@ def do_signup():
     u = (request.form.get('username') or '').strip()
     pw = (request.form.get('password') or '')
     pw2 = (request.form.get('password2') or '')
-    did = (request.form.get('discord_id') or '').strip()
+    did = ''  # 가입 단계에서는 디스코드 연동 불가 (DM 인증 후에만)
     if not (3 <= len(u) <= 20) or not u.replace('_', '').replace('-', '').isalnum():
         return redirect(url_for('store.page_login', err='id'))
     if len(pw) < 8 or pw != pw2:
@@ -642,14 +654,15 @@ def do_login():
     try:
         conn = db.get_conn()
         c = conn.cursor()
-        c.execute("SELECT username, pw_hash, salt, discord_id FROM store_accounts WHERE username=?", (u,))
+        c.execute("SELECT username, pw_hash, salt, discord_id, IFNULL(verified,0) AS ver "
+                  "FROM store_accounts WHERE username=?", (u,))
         row = c.fetchone()
         conn.close()
     except Exception:
         row = None
     if not row or not hmac.compare_digest(_pw_hash(pw, row['salt']), row['pw_hash']):
         return redirect(url_for('store.page_login', err='bad'))
-    _login_success(row['username'], row['discord_id'])
+    _login_success(row['username'], row['discord_id'] if row['ver'] else '')
     return redirect(url_for('store.index', ok='login'))
 
 
@@ -692,6 +705,7 @@ def change_pw():
 @BP.route('/account/discord', methods=['POST'])
 @login_required
 def change_discord():
+    abort(403)  # 직접 연동 금지: 반드시 DM 인증(/account/discord/request)을 거쳐야 함
     if not _check_csrf():
         abort(400)
     if not _rate('chdc:' + _ip(), 5, 600):
@@ -719,6 +733,125 @@ def change_discord():
     except Exception:
         pass
     return redirect(url_for('store.me_page', ok='discord'))
+
+
+# ============ 디스코드 연동 (DM 인증 코드) ============
+def _ensure_accounts_v2():
+    for ddl in (
+        "ALTER TABLE store_accounts ADD COLUMN verified INTEGER DEFAULT 0",
+        "ALTER TABLE store_accounts ADD COLUMN vcode TEXT",
+        "ALTER TABLE store_accounts ADD COLUMN vexp TEXT",
+    ):
+        try:
+            conn = db.get_conn()
+            c = conn.cursor()
+            c.execute(ddl)
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+
+
+try:
+    _ensure_accounts_v2()
+except Exception:
+    pass
+
+
+@BP.route('/account/discord/request', methods=['POST'])
+@login_required
+def discord_link_request():
+    """디스코드 ID 소유 확인용 인증코드를 DM으로 발송"""
+    if not _check_csrf():
+        abort(400)
+    if not _rate('lnk:' + _ip(), 3, 600):
+        return redirect(url_for('store.me_page', err='slow'))
+    did = (request.form.get('discord_id') or '').strip()
+    u = session.get('store_name') or ''
+    if not did.isdigit() or not (17 <= len(did) <= 20):
+        return redirect(url_for('store.me_page', err='disid'))
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT username FROM store_accounts WHERE discord_id=? AND username<>?",
+                  (did, u))
+        if c.fetchone():
+            conn.close()
+            return redirect(url_for('store.me_page', err='taken'))
+        code = f"{secrets.randbelow(900000) + 100000}"
+        c.execute("UPDATE store_accounts SET discord_id=?, verified=0, vcode=?, "
+                  "vexp=datetime('now','+10 minutes') WHERE username=?", (did, code, u))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] link req: {ex}")
+        return redirect(url_for('store.me_page', err='save'))
+    ok = _dm(did, content=(f"**APEX 로블쿠키 · 디스코드 연동 인증**\n"
+                           f"인증코드: `{code}`\n"
+                           f"10분 내 사이트 [내 정보]에 입력해 주세요.\n"
+                           f"본인이 요청하지 않았다면 무시하세요."))
+    if not ok:
+        return redirect(url_for('store.me_page', err='dmfail'))
+    return redirect(url_for('store.me_page', ok='sent'))
+
+
+@BP.route('/account/discord/verify', methods=['POST'])
+@login_required
+def discord_link_verify():
+    """DM 인증코드 확인 → 연동 확정"""
+    if not _check_csrf():
+        abort(400)
+    if not _rate('vfy:' + _ip(), 6, 600):
+        return redirect(url_for('store.me_page', err='slow'))
+    code = (request.form.get('code') or '').strip()
+    u = session.get('store_name') or ''
+    if not code.isdigit() or len(code) != 6:
+        return redirect(url_for('store.me_page', err='code'))
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT discord_id, vcode FROM store_accounts WHERE username=? "
+                  "AND vcode IS NOT NULL AND vexp > datetime('now')", (u,))
+        row = c.fetchone()
+        if not row or not hmac.compare_digest(str(row['vcode']), code):
+            conn.close()
+            return redirect(url_for('store.me_page', err='code'))
+        c.execute("UPDATE store_accounts SET verified=1, vcode=NULL, vexp=NULL WHERE username=?", (u,))
+        conn.commit()
+        conn.close()
+        did = str(row['discord_id'])
+    except Exception as ex:
+        logger.warning(f"[store] link verify: {ex}")
+        return redirect(url_for('store.me_page', err='save'))
+    session['store_uid'] = did
+    try:
+        db.get_or_create_user(did, u)
+    except Exception:
+        pass
+    try:
+        db.log_action(u, '디스코드 연동 인증 완료', did)
+    except Exception:
+        pass
+    return redirect(url_for('store.me_page', ok='linked'))
+
+
+@BP.route('/account/discord/unlink', methods=['POST'])
+@login_required
+def discord_unlink():
+    if not _check_csrf():
+        abort(400)
+    u = session.get('store_name') or ''
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("UPDATE store_accounts SET discord_id=NULL, verified=0, vcode=NULL, vexp=NULL "
+                  "WHERE username=?", (u,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+    session['store_uid'] = f"web:{u.lower()}"
+    return redirect(url_for('store.me_page', ok='unlinked'))
 
 
 # ============ 등록 ============
