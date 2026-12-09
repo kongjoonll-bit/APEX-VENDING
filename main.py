@@ -975,6 +975,8 @@ def login():
                             if not ok:
                                 logger.warning("[2FA] DM 발송 실패")
                         return _render_2fa('')
+                except Exception as _2fa_err:
+                    logger.warning(f"[2FA] 처리 오류 → 2FA 생략: {_2fa_err}")
 
             session.clear()                     # 세션 고정(fixation) 방지
             session['admin_logged_in'] = True
