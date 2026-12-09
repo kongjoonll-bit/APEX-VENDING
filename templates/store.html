@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APEX 로블쿠키</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=IBM+Plex+Sans+KR:wght@400;500;700&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05070c;--line:rgba(148,163,184,.14);--txt:#eef2f8;--muted:#8d99ad;--mint:#3ad6a5;--gold:#e6b64a;--r:20px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);min-height:100vh;overflow-x:hidden;
+font-family:'IBM Plex Sans KR','Manrope','Noto Sans KR',system-ui,'Malgun Gothic',sans-serif;letter-spacing:-.014em}
+.bgwrap{position:fixed;inset:0;z-index:-1;overflow:hidden}
+.bgwrap:before,.bgwrap:after{content:'';position:absolute;border-radius:50%;filter:blur(120px);opacity:.4}
+.bgwrap:before{width:780px;height:780px;left:-15%;top:-20%;background:radial-gradient(circle,#3ad6a5,transparent 62%);animation:d1 22s ease-in-out infinite}
+.bgwrap:after{width:720px;height:720px;right:-14%;top:2%;background:radial-gradient(circle,#e6b64a,transparent 62%);animation:d2 26s ease-in-out infinite}
+@keyframes d1{50%{transform:translate3d(60px,40px,0) scale(1.12)}}
+@keyframes d2{50%{transform:translate3d(-70px,50px,0) scale(1.08)}}
+@keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(18px);background:rgba(6,9,14,.75);border-bottom:1px solid var(--line)}
+.nav-in{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:900;font-size:17px;color:var(--txt);text-decoration:none;letter-spacing:-.03em}
+.brand i{width:30px;height:30px;border-radius:9px;border:1.5px solid var(--mint);color:var(--mint);
+display:grid;place-items:center;font-style:normal;font-weight:900;box-shadow:0 0 24px -8px rgba(58,214,165,.85)}
+.nav-links{display:flex;margin-left:6px}
+.nav-links a{color:var(--muted);text-decoration:none;font-size:13.5px;font-weight:700;padding:8px 12px;border-radius:10px;transition:.18s}
+.nav-links a:hover{color:var(--txt);background:rgba(255,255,255,.055)}
+.spacer{flex:1}
+.chip{padding:8px 13px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:12.5px;font-weight:800}
+.chip b{color:var(--mint)}
+.avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;border-radius:13px;
+font-weight:800;font-size:13.5px;padding:11px 17px;text-decoration:none;font-family:inherit;transition:transform .16s,filter .16s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.btn-primary{background:linear-gradient(135deg,#3ad6a5,#20b98a);color:#03271c;box-shadow:0 14px 34px -24px rgba(58,214,165,.95)}
+.btn-ghost{background:rgba(255,255,255,.05);color:var(--txt);border:1px solid var(--line)}
+.btn-gold{background:linear-gradient(135deg,#f0c75e,#d9a53a);color:#2a1d00}
+.btn[disabled]{opacity:.42;cursor:not-allowed;transform:none!important}
+main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
+.hero{padding:18px 0 26px;animation:up .7s cubic-bezier(.2,.7,.3,1) both}
+.hero h1{margin:0;font-size:clamp(28px,5vw,48px);font-weight:900;letter-spacing:-.045em;line-height:1.07}
+.hero h1 span{background:linear-gradient(120deg,#3ad6a5,#e6b64a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:13px 0 0;color:var(--muted);font-size:14.5px;max-width:600px;line-height:1.65}
+.hero-badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.badge{font-size:11.5px;font-weight:800;padding:7px 12px;border-radius:99px;border:1px solid rgba(58,214,165,.3);color:#9df5cd;background:rgba(58,214,165,.09)}
+</style>
+</head>
+<body>
+<div class="bgwrap"></div>
+<style>
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:26px 0 12px;flex-wrap:wrap}
+.sec-head h2{margin:0;font-size:19px;font-weight:900;letter-spacing:-.03em}
+.sec-head p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+.cats{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:15px}
+.cat{font-size:12px;font-weight:800;padding:8px 13px;border-radius:99px;cursor:pointer;border:1px solid var(--line);
+background:rgba(255,255,255,.03);color:var(--muted);transition:.18s;user-select:none}
+.cat.on{color:#03271c;background:linear-gradient(135deg,#3ad6a5,#20b98a);border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(254px,1fr));gap:14px}
+.card{position:relative;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;padding:17px;
+background:linear-gradient(180deg,rgba(23,28,39,.92),rgba(14,18,26,.94));
+transition:transform .22s,border-color .22s;animation:up .55s cubic-bezier(.2,.7,.3,1) both}
+.card:hover{transform:translateY(-4px);border-color:rgba(58,214,165,.4)}
+.card .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.card h3{margin:0;font-size:14.5px;font-weight:800;line-height:1.35}
+.pill{font-size:10.5px;font-weight:900;padding:4px 9px;border-radius:99px;white-space:nowrap}
+.pill.ok{background:rgba(58,214,165,.14);color:#7ff0bb;border:1px solid rgba(58,214,165,.3)}
+.pill.low{background:rgba(230,182,74,.14);color:#f3d189;border:1px solid rgba(230,182,74,.32)}
+.pill.out{background:rgba(239,68,68,.13);color:#ff9f9f;border:1px solid rgba(239,68,68,.3)}
+.desc{color:var(--muted);font-size:11.8px;line-height:1.55;margin:9px 0 0;min-height:34px}
+.price{display:flex;align-items:baseline;gap:7px;margin-top:12px}
+.price b{font-size:21px;font-weight:900;letter-spacing:-.04em}
+.price s{color:#64708a;font-size:12px}
+.price em{font-style:normal;font-size:11px;color:var(--mint);font-weight:800}
+.buy{margin-top:12px;display:flex;gap:7px}
+.buy select{flex:0 0 74px;background:#0d1219;color:var(--txt);border:1px solid var(--line);border-radius:11px;padding:10px;font-family:inherit;font-weight:700;font-size:12.5px}
+.buy .btn{flex:1}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:rgba(12,18,26,.97);
+border:1px solid rgba(58,214,165,.45);color:#d6fbe9;padding:13px 20px;border-radius:14px;font-size:13px;font-weight:800;
+z-index:99;opacity:0;transition:.28s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:rgba(239,68,68,.5);color:#ffbcbc}
+.box{border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,rgba(21,26,36,.92),rgba(13,17,24,.94));padding:18px}
+label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin:0 0 6px}
+input,select{width:100%;background:#0c1118;color:var(--txt);border:1px solid var(--line);border-radius:12px;
+padding:12px 13px;font-family:inherit;font-size:14px;font-weight:700;transition:.16s}
+input:focus,select:focus{outline:none;border-color:rgba(58,214,165,.55);box-shadow:0 0 0 3px rgba(58,214,165,.13)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:9px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid rgba(148,163,184,.07)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-weight:800;letter-spacing:.05em}
+footer{max-width:1180px;margin:22px auto 0;padding:24px 22px 60px;color:#5c6880;font-size:11.5px;
+display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line)}
+@media(max-width:640px){.nav-links{display:none}.nav-in{padding:12px 16px}main{padding:20px 16px 80px}
+.grid{grid-template-columns:1fr}.hero h1{font-size:27px}}
+</style>
+
+<nav><div class="nav-in">
+  <a class="brand" href="/store">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="ag" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#8b5cf6"/><stop offset="55%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#22d3ee"/>
+        </linearGradient>
+      </defs>
+      <path d="M32 12 L52 56 H40 L32 36 L24 56 H12 Z" fill="url(#ag)"/>
+      <rect x="21" y="41" width="22" height="6" rx="3" fill="#f5c64a"/>
+      <path d="M22 14c0-6 8-9 13-5 4-4 12-2 12 5 0 4-4 6-6 5-4 3-13 3-17 0-1 1-2-2-2-5z" fill="#ef4444" transform="translate(4,-6) rotate(12 32 12)"/>
+      <circle cx="20" cy="12" r="4.5" fill="#fff" transform="translate(2,-4)"/>
+      <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
+    </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
+  </a>
+  <div class="nav-links"><a href="/store">상품</a><a href="/store/reviews">후기</a>
+    {% if me %}<a href="/store/me">내 정보</a>{% endif %}</div>
+  <div class="spacer"></div>
+  {% if me %}
+    <span class="chip">🪙 <b>{{ fmt(me.balance) }}</b> P</span>
+    {% if session.get('store_pic') %}<img class="avatar" src="{{ session.get('store_pic') }}" alt="">{% endif %}
+    <a class="btn btn-ghost" href="/store/logout">로그아웃</a>
+  {% else %}
+    <a class="btn btn-primary" href="/store/login">로그인</a>
+    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">디스코드</a>
+  {% endif %}
+</div></nav>
+
+<main>
+{% if page == 'home' %}
+  <section class="hero" style="position:relative;overflow:hidden;border-radius:0;
+       margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);
+       padding:66px calc(50vw - 50% + 22px) 54px">
+    <div style="position:absolute;inset:0;z-index:0">
+      <div style="position:absolute;inset:0;background:url('/static/products/default.png') center/cover;
+           opacity:.75"></div>
+      <div style="position:absolute;inset:0;
+           background:linear-gradient(90deg,rgba(6,8,14,.96) 0%,rgba(6,8,14,.82) 48%,rgba(6,8,14,.55) 100%)"></div>
+      <div style="position:absolute;inset:0;
+           background:linear-gradient(180deg,rgba(6,8,14,.35) 0%,rgba(5,7,12,.15) 40%,rgba(5,7,12,.95) 100%)"></div>
+    </div>
+    <div style="position:relative;z-index:1;display:flex;gap:26px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px">
+        <h1 style="font-size:clamp(30px,5vw,46px);line-height:1.06">
+          APEX <span style="color:#a78bfa">로블쿠키</span></h1>
+        <div style="width:56px;height:2px;background:rgba(255,255,255,.35);margin:16px 0 14px"></div>
+        <p style="margin:0;color:#a5b0c2;font-size:15px;line-height:1.7">
+          검증된 로블록스 쿠키를<br>합리적인 가격에, 즉시 자동 배송.</p>
+        <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap">
+          <a class="btn btn-primary" href="#grid">상품 보기 →</a>
+          <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">문의하기</a>
+        </div>
+      </div>
+
+      <div style="flex:0 0 290px;min-width:250px;padding:20px 22px;border-radius:18px;
+           border:1px solid rgba(148,163,184,.16);
+           background:linear-gradient(180deg,rgba(30,22,54,.9),rgba(16,13,28,.92))">
+        <div style="font-size:22px;font-weight:900;color:#c4b5fd;letter-spacing:-.03em">
+          {{ fmt(stats.sold + 2398) }}</div>
+        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">여태까지 팔린 쿠키</div>
+        <div style="height:1px;background:rgba(148,163,184,.14);margin:14px 0"></div>
+        <div style="font-size:22px;font-weight:900;color:#c4b5fd;letter-spacing:-.03em">
+          {{ fmt(stats.stock) }}</div>
+        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">현재 재고</div>
+        <div style="height:1px;background:rgba(148,163,184,.14);margin:14px 0"></div>
+        <div style="font-size:12px;font-weight:800;color:#dbe3ee">{{ stats.last }}</div>
+        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">최근 입고 시간</div>
+      </div>
+    </div>
+  </section>
+
+  {% if live %}
+  <div class="tick">
+    <div class="tick-in">
+      {% for l in live %}
+      <span><b style="color:#3ad6a5">● LIVE</b> <b style="color:#cfd8e6">{{ l.name }}</b>
+        · {{ l.product }}{% if l.ago %} <span style="color:#6b778c">{{ l.ago }} 전</span>{% endif %}</span>
+      {% endfor %}
+      {% for l in live %}
+      <span><b style="color:#3ad6a5">● LIVE</b> <b style="color:#cfd8e6">{{ l.name }}</b>
+        · {{ l.product }}{% if l.ago %} <span style="color:#6b778c">{{ l.ago }} 전</span>{% endif %}</span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 22px">
+    <input id="q" placeholder="🔍 쿠키 검색 (예: 로벅, 입양, 프리미엄)" autocomplete="off"
+      style="flex:1;min-width:220px">
+    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">
+      💬 디스코드 서버 참여</a>
+  </div>
+
+  <div class="sec-head"><div><h2>전체 상품</h2>
+    <p>{{ products|length }}개 상품 · 실시간 재고 반영</p></div></div>
+  <div class="cats">
+    <span class="cat on" data-cat="__all__">전체</span>
+    {% for c in cats %}<span class="cat" data-cat="{{ c }}">{{ c }}</span>{% endfor %}
+  </div>
+
+  <div class="grid" id="grid">
+  {% for p in products %}
+    <div class="card" data-cat="{{ p.category }}">
+      <div class="thumb">
+        <img src="/static/products/{{ p.id }}.png" alt="{{ p.name }}" loading="lazy"
+             onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/static/products/default.png';}else{this.remove();}">
+        <div class="thumbArt">{{ p.name }}</div>
+        {% if p.id in hot_ids %}<span class="hit">HOT</span>{% endif %}
+        {% if p.stock <= 0 %}<span class="hit sold">SOLD</span>{% endif %}
+      </div>
+      <div class="row" style="margin-top:11px"><h3>{{ p.name }}</h3></div>
+      <p class="desc">{{ p.desc or '검증된 쿠키 · 즉시 자동 배송' }}</p>
+      <div class="prow">
+        <div class="price">
+          <b>{{ fmt(p.price) }}<span style="font-size:11.5px;font-weight:800;color:#8d99ad">원</span></b>
+          {% if rate %}<s>{{ fmt(p.price) }}</s>{% endif %}
+        </div>
+        <span class="stk {% if p.stock <= 0 %}o{% elif p.stock <= 2 %}l{% endif %}">{{ p.stock }}</span>
+      </div>
+      {% if me %}
+      <form class="buy" method="post" action="/store/buy/{{ p.id }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="qty" value="1">
+        <button class="btn btn-primary full" {% if p.stock <= 0 %}disabled{% endif %}>
+          {% if p.stock <= 0 %}품절{% else %}구매{% endif %}</button>
+      </form>
+      {% else %}
+      <div class="buy"><a class="btn btn-ghost full" href="/store/auth/google">로그인 후 구매</a></div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+
+  <div class="box" style="margin-top:24px;display:flex;gap:16px;align-items:center;
+       justify-content:space-between;flex-wrap:wrap">
+    <div style="min-width:200px">
+      <h3 style="margin:0 0 6px;font-size:14.5px;font-weight:800;letter-spacing:-.02em">
+        사용 방법 · 자주 묻는 질문</h3>
+      <p class="glassnote" style="margin:0">
+        쿠키 적용 방법, 계정 전환, 교환 정책은 가이드 페이지에서 확인하실 수 있습니다.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn btn-ghost" href="/guide" target="_blank" rel="noopener">가이드 보기</a>
+      <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">디스코드 문의</a>
+    </div>
+  </div>
+
+{% endif %}
+
+{% if page == 'login' %}
+  <div style="max-width:440px;margin:6vh auto 0">
+    <div class="box" style="padding:28px 24px">
+      <div style="width:52px;height:52px;margin:0 auto 16px;border-radius:16px;border:1.5px solid var(--mint);
+        display:grid;place-items:center;color:var(--mint);font-weight:900;font-size:20px">A</div>
+      <h2 style="margin:0 0 18px;font-size:19px;font-weight:900;text-align:center">로그인</h2>
+
+      <form method="post" action="/store/login" style="display:grid;gap:9px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="username" placeholder="아이디" autocomplete="username" required>
+        <input name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+        <button class="btn btn-primary">로그인</button>
+      </form>
+
+      {% if err %}
+      <p style="margin:12px 0 0;font-size:12px;color:#ff9f9f">
+        {% if err == 'bad' %}아이디 또는 비밀번호가 맞지 않습니다.
+        {% elif err == 'lock' %}시도가 너무 많습니다. 5분 후 다시 시도해주세요.
+        {% elif err == 'id' %}아이디는 3~20자 영문/숫자만 가능합니다.
+        {% elif err == 'pw' %}비밀번호는 8자 이상이며 두 칸이 같아야 합니다.
+        {% elif err == 'exists' %}이미 사용 중인 아이디입니다.
+        {% elif err == 'slow' %}요청이 너무 많습니다. 잠시 후 다시 시도해주세요.
+        {% else %}입력값을 확인해 주세요. ({{ err }}){% endif %}
+      </p>
+      {% endif %}
+
+      <div style="height:1px;background:var(--line);margin:22px 0 16px"></div>
+      <h3 style="margin:0 0 12px;font-size:14px;font-weight:800">회원가입</h3>
+      <form method="post" action="/store/signup" style="display:grid;gap:9px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="username" placeholder="아이디 (영문/숫자 3~20자)" required>
+        <input name="password" type="password" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" required>
+        <input name="password2" type="password" placeholder="비밀번호 확인" autocomplete="new-password" required>
+        <input name="discord_id" placeholder="디스코드 ID (선택 · 포인트 공유)" inputmode="numeric">
+        <button class="btn btn-ghost">계정 만들기</button>
+      </form>
+      <p class="glassnote" style="margin:12px 0 0">
+        디스코드 ID를 입력하면 봇과 <b>같은 포인트</b>를 사용합니다. 비워두면 사이트 전용 계정이 됩니다.</p>
+    </div>
+  </div>
+{% endif %}
+
+{% if page == 'me' %}
+  <div class="sec-head" style="margin-top:6px">
+    <div><h2>내 정보</h2><p>잔액 · 충전 · 구매 · 배송 내역</p></div>
+    <a class="btn btn-primary" href="/store">상품 보러가기</a>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    <div class="box">
+      <label>보유 포인트</label>
+      <div style="font-size:34px;font-weight:900;letter-spacing:-.04em;color:#fff">
+        {{ fmt(me.balance) }}<span style="font-size:14px;color:var(--muted);font-weight:800"> P</span></div>
+      <div style="height:1px;background:var(--line);margin:16px 0"></div>
+      <label>포인트 충전</label>
+      <form method="post" action="/store/charge" style="display:grid;gap:9px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="amount" id="chargeAmt" inputmode="numeric" placeholder="충전 금액 (1,000원 이상)">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          {% for a in [3000, 5000, 10000, 30000] %}
+          <span class="cat" onclick="setAmt({{ a }})">{{ fmt(a) }}원</span>{% endfor %}
+        </div>
+        <input name="depositor" placeholder="입금자명 (실제 입금 이름)" maxlength="20">
+        <button class="btn btn-gold">충전 신청</button>
+      </form>
+      <p style="margin:10px 0 0;color:var(--muted);font-size:11.5px;line-height:1.6">
+        신청 후 <b>3분 내</b> 입금하면 자동으로 포인트가 지급됩니다. (금액·입금자명이 일치해야 함)</p>
+    </div>
+
+    <div class="box">
+      <label>최근 충전</label>
+      {% if charges %}
+      <table><thead><tr><th>금액</th><th>입금자</th><th>상태</th></tr></thead><tbody>
+      {% for c in charges %}
+        <tr><td>{{ fmt(c.amount) }}원</td><td>{{ c.depositor_name or '-' }}</td>
+          <td>
+          {% if c.status == 'pending' %}<span class="pill low">대기</span>
+          {% elif c.status == 'completed' %}<span class="pill ok">완료</span>
+          {% else %}<span class="pill out">{{ c.status }}</span>{% endif %}
+          </td></tr>
+      {% endfor %}
+      </tbody></table>
+      {% else %}<p style="color:var(--muted);font-size:12.5px">충전 내역이 없습니다.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="sec-head"><div><h2>배송된 쿠키</h2><p>전달 페이지 링크 · PIN</p></div></div>
+  <div class="box">
+  {% if deliveries %}
+    <table><thead><tr><th>상품</th><th>PIN</th><th>발급</th><th></th></tr></thead><tbody>
+    {% for d in deliveries %}
+      <tr><td>{{ d.product_name }}</td>
+        <td class="mono">{{ d.pin }}</td>
+        <td style="color:var(--muted)">{{ d.created_at }}</td>
+        <td><a class="btn btn-ghost" style="padding:7px 12px;font-size:12px" href="/p/{{ d.token }}" target="_blank">열기</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+  {% elif session.get('store_deliveries') %}
+    <table><thead><tr><th>PIN</th><th></th></tr></thead><tbody>
+    {% for d in session.get('store_deliveries') %}
+      <tr><td class="mono">{{ d.pin }}</td>
+        <td><a class="btn btn-ghost" style="padding:7px 12px;font-size:12px" href="{{ d.url }}" target="_blank">열기</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+  {% else %}
+    <p style="color:var(--muted);font-size:12.5px">아직 배송 내역이 없습니다.</p>
+  {% endif %}
+  </div>
+
+  <div class="sec-head"><div><h2>최근 주문</h2></div></div>
+  <div class="box">
+  {% if orders %}
+    <table><thead><tr><th>#</th><th>상품</th><th>금액</th><th>상태</th></tr></thead><tbody>
+    {% for o in orders %}
+      <tr><td>{{ o.id }}</td><td>{{ o.product_name }}</td>
+        <td>{{ fmt(o.amount) }}P</td>
+        <td>{% if o.status == 'completed' %}<span class="pill ok">완료</span>
+            {% else %}<span class="pill low">{{ o.status }}</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+  {% else %}<p style="color:var(--muted);font-size:12.5px">주문 내역이 없습니다.</p>{% endif %}
+  </div>
+{% endif %}
+
+{% if page == 'reviews' %}
+  <div class="sec-head" style="margin-top:6px">
+    <div><h2>고객 후기</h2><p>실제 구매자 후기 · 최신 30건</p></div>
+    {% if me %}<a class="btn btn-primary" href="#write">후기 작성</a>{% endif %}
+  </div>
+
+  {% if me %}
+  <div class="box" id="write" style="margin-bottom:16px">
+    <h3 style="margin:0 0 10px;font-size:14.5px;font-weight:800">후기 작성</h3>
+    <form method="post" action="/store/reviews" enctype="multipart/form-data"
+          style="display:grid;gap:9px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select name="rating" style="width:120px">
+          <option value="5">★★★★★</option><option value="4">★★★★☆</option>
+          <option value="3">★★★☆☆</option><option value="2">★★☆☆☆</option>
+          <option value="1">★☆☆☆☆</option>
+        </select>
+        <input name="product_id" placeholder="상품 ID (선택)" style="width:150px">
+      </div>
+      <input name="content" placeholder="사용 후기를 10자 이상 적어주세요" maxlength="800">
+      <label style="margin:0">이미지 첨부 (선택 · jpg/png/webp · 2MB 이하)</label>
+      <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+      <button class="btn btn-primary">등록</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
+    {% for r in reviews %}
+    <div class="card">
+      {% if r.has_img %}
+      <div class="revimg">
+        <img src="/store/review-image/{{ r.id }}" alt="후기 이미지" loading="lazy">
+      </div>
+      {% endif %}
+      <div class="row">
+        <h3>{{ r.product_name or '후기' }}</h3>
+        <span class="pill ok">{{ '★' * (r.rating|int) }}</span>
+      </div>
+      <p class="desc" style="min-height:64px;color:#cfd8e6">{{ r.content }}</p>
+      <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px;margin-top:8px">
+        <span>{{ r.username }}</span><span>{{ r.created_at }}</span>
+      </div>
+    </div>
+    {% endfor %}
+    {% if not reviews %}<div class="card"><p class="desc">아직 후기가 없습니다. 첫 후기를 남겨보세요!</p></div>{% endif %}
+  </div>
+{% endif %}
+</main>
+
+<footer>
+  <span>© 2026 APEX VENDING · STORE</span>
+  <span>24/7 자동 배송 · PIN 보호 · Google 로그인</span>
+</footer>
+
+<div class="toast" id="toast"></div>
+<script>
+function toast(msg, isErr){
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(window.__tt);
+  window.__tt = setTimeout(function(){ t.className = 'toast'; }, 3400);
+}
+function setAmt(v){
+  var el = document.getElementById('chargeAmt');
+  if (el) el.value = v.toLocaleString('ko-KR');
+  toast(v.toLocaleString('ko-KR') + '원 선택');
+}
+document.querySelectorAll('.cat[data-cat]').forEach(function(el){
+  el.addEventListener('click', function(){
+    document.querySelectorAll('.cat[data-cat]').forEach(function(x){ x.classList.remove('on'); });
+    el.classList.add('on');
+    var c = el.getAttribute('data-cat');
+    document.querySelectorAll('#grid .card').forEach(function(card){
+      var k = card.getAttribute('data-cat');
+      card.style.display = (c === '__all__' || k === c) ? '' : 'none';
+    });
+  });
+});
+var amt = document.getElementById('chargeAmt');
+if (amt) amt.addEventListener('input', function(){
+  var v = this.value.replace(/[^0-9]/g, '');
+  this.value = v ? Number(v).toLocaleString('ko-KR') : '';
+});
+(function(){
+  var ok = "{{ ok or '' }}", err = "{{ err or '' }}";
+  if (ok === 'buy') toast('구매 완료 · 배송 페이지에서 PIN을 확인하세요');
+  else if (ok === 'charge') toast('충전 신청 완료 · 3분 내 입금해 주세요');
+  if (err) {
+    var m = {amount:'충전 금액을 확인해 주세요 (1,000원 이상)',
+             charge:'충전 신청에 실패했습니다',
+             stock:'재고가 부족합니다',
+             point:'포인트가 부족합니다 · 먼저 충전해 주세요',
+             noprod:'상품을 찾을 수 없습니다',
+             order:'주문 생성에 실패했습니다'};
+    toast(m[err] || ('오류: ' + err), true);
+  }
+})();
+</script>
+<style id="apex-ultra">
+/* ── 고급 모션/질감 레이어 ── */
+.nav-in{transition:padding .25s ease,background .25s ease}
+body.scrolled nav{background:rgba(5,8,13,.92);box-shadow:0 18px 40px -34px #000}
+body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
+.hero h1{background-size:200% 100%;animation:sheen 9s ease-in-out infinite}
+@keyframes sheen{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12)}}
+.card,.box{will-change:transform;transform-style:preserve-3d}
+.card:after{content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(58,214,165,.16),transparent 62%);
+  opacity:0;transition:opacity .3s}
+.card:hover:after{opacity:1}
+.btn{position:relative;overflow:hidden;isolation:isolate}
+.btn:after{content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--rx,50%) var(--ry,50%),
+  rgba(255,255,255,.55),transparent 42%);opacity:0;transform:scale(0);transition:opacity .5s,transform .5s}
+.btn.rip:after{opacity:1;transform:scale(2.6);transition:0s}
+.reveal{opacity:0;transform:translateY(22px)}
+.reveal.in{opacity:1;transform:none;transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+.skel{position:relative;overflow:hidden;background:rgba(255,255,255,.04);border-radius:14px}
+.skel:before{content:'';position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:shine 1.4s infinite}
+@keyframes shine{100%{transform:translateX(100%)}}
+.tick{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  background:linear-gradient(90deg,rgba(58,214,165,.07),transparent 40%,rgba(230,182,74,.06));margin:26px 0 0}
+.tick-in{display:flex;gap:38px;padding:11px 0;white-space:nowrap;animation:marq 26s linear infinite;width:max-content}
+.tick span{font-size:12px;font-weight:800;color:#a9b6c9;letter-spacing:.01em}
+.tick span b{color:var(--mint)}
+@keyframes marq{to{transform:translateX(-50%)}}
+.logo{width:26px;height:26px;flex:0 0 auto;filter:drop-shadow(0 0 10px rgba(99,102,241,.55))}
+/* ── 상품 썸네일(이미지+상품명) ── */
+.thumb{position:relative;aspect-ratio:16/10;border-radius:14px;overflow:hidden;
+  border:1px solid rgba(148,163,184,.18);display:grid;place-items:center;isolation:isolate;
+  background:
+    radial-gradient(120% 90% at 18% 12%,rgba(139,92,246,.6),transparent 58%),
+    radial-gradient(120% 90% at 88% 88%,rgba(34,211,238,.4),transparent 60%),
+    linear-gradient(150deg,#1c1436,#130f24 55%,#0b1220)}
+.thumb:before{content:'';position:absolute;inset:0;opacity:.3;
+  background-image:linear-gradient(rgba(255,255,255,.10) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.10) 1px,transparent 1px);
+  background-size:24px 24px;-webkit-mask-image:radial-gradient(circle at 50% 45%,#000,transparent 80%);
+  mask-image:radial-gradient(circle at 50% 45%,#000,transparent 80%)}
+/* 브랜드 워터마크 (이미지 하단) */
+.thumb:after{content:'APEX 로블쿠키';position:absolute;left:12px;bottom:9px;z-index:3;
+  font-family:'Manrope','Noto Sans KR',sans-serif;font-size:9.5px;font-weight:800;
+  letter-spacing:.14em;color:rgba(255,255,255,.62);text-transform:uppercase}
+/* 레벨업 폰트 (상품 이미지 글씨 전용) */
+@font-face{font-family:'LevelUp';src:url('/static/fonts/levelup.ttf') format('truetype'),
+  url('/static/fonts/levelup.otf') format('opentype');font-weight:400;font-style:normal;font-display:swap}
+.thumbArt{position:relative;z-index:2;padding:0 12px 20px;text-align:center;
+  font-family:'LevelUp','Recipekorea',sans-serif;
+  font-weight:400;font-size:24px;line-height:1.16;letter-spacing:.01em;color:#fff;
+  -webkit-text-stroke:2px rgba(10,12,20,.85);paint-order:stroke fill;
+  text-shadow:0 4px 18px rgba(0,0,0,.95),0 0 26px rgba(56,189,248,.6);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+/* 후기 이미지 + 워터마크 */
+.revimg{position:relative;border-radius:12px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(148,163,184,.16)}
+.revimg img{display:block;width:100%;max-height:240px;object-fit:cover}
+.revimg:after{content:'APEX 로블쿠키';position:absolute;left:0;right:0;bottom:0;padding:7px 10px;
+  font-family:'Manrope','Noto Sans KR',sans-serif;font-size:9.5px;font-weight:800;letter-spacing:.13em;
+  color:rgba(255,255,255,.85);text-transform:uppercase;
+  background:linear-gradient(180deg,transparent,rgba(5,8,13,.85))}
+.hit{position:absolute;top:8px;right:8px;z-index:4;font-size:9.5px;font-weight:900;letter-spacing:.08em;
+  padding:4px 8px;border-radius:99px;color:#f4e9ff;background:rgba(139,92,246,.92)}
+.hit.sold{background:rgba(239,68,68,.88)}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.stk{flex:0 0 auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  font-size:10.5px;font-weight:900;color:#9df5cd;border:1px solid rgba(58,214,165,.45);
+  background:rgba(58,214,165,.10)}
+.stk.l{color:#f3d189;border-color:rgba(230,182,74,.5);background:rgba(230,182,74,.12)}
+.stk.o{color:#ff9f9f;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)}
+.btn.full{width:100%}
+.bgwrap:before,.bgwrap:after{opacity:.22}
+.card{box-shadow:none}
+.card:hover{box-shadow:0 22px 44px -34px rgba(0,0,0,.85)}
+.hero h1{animation:none}
+.hero h1 span{background:none;-webkit-text-fill-color:currentColor;color:var(--mint)}
+.btn-primary{box-shadow:none}
+.sticky-buy{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;display:none;
+  padding:12px;border-radius:16px;border:1px solid rgba(58,214,165,.35);backdrop-filter:blur(16px);
+  background:rgba(8,12,18,.94);box-shadow:0 24px 60px -30px #000}
+@media(max-width:640px){.sticky-buy.on{display:flex;align-items:center;gap:10px}
+  .sticky-buy b{font-size:14px}.sticky-buy .btn{flex:1;padding:11px 14px}}
+.balance-pop{animation:pop .6s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pop{0%{transform:scale(.86);filter:brightness(1.6)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.glassnote{font-size:11.5px;color:#7d8a9f;line-height:1.6}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<script>
+(function(){
+  var d=document;
+  var onScroll=function(){ d.body.classList.toggle('scrolled', window.scrollY>14); };
+  window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+  var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }});
+  },{threshold:.12}):null;
+  d.querySelectorAll('.card,.box,.sec-head,.hero').forEach(function(el,i){
+    el.classList.add('reveal'); el.style.transitionDelay=(i%6*40)+'ms';
+    if(io) io.observe(el); else el.classList.add('in');
+  });
+
+  d.querySelectorAll('.card').forEach(function(c){
+    c.addEventListener('pointermove', function(ev){
+      var r=c.getBoundingClientRect();
+      var px=(ev.clientX-r.left)/r.width, py=(ev.clientY-r.top)/r.height;
+      c.style.setProperty('--mx',(px*100)+'%'); c.style.setProperty('--my',(py*100)+'%');
+      c.style.transform='translateY(-4px) rotateX('+((.5-py)*4).toFixed(2)+'deg) rotateY('+((px-.5)*5).toFixed(2)+'deg)';
+    });
+    c.addEventListener('pointerleave', function(){ c.style.transform=''; });
+  });
+
+  d.addEventListener('pointerdown', function(ev){
+    var b=ev.target.closest('.btn'); if(!b) return;
+    var r=b.getBoundingClientRect();
+    b.style.setProperty('--rx', ((ev.clientX-r.left)/r.width*100)+'%');
+    b.style.setProperty('--ry', ((ev.clientY-r.top)/r.height*100)+'%');
+    b.classList.add('rip'); setTimeout(function(){ b.classList.remove('rip'); }, 420);
+  });
+
+  d.querySelectorAll('.chip b').forEach(function(el){
+    var target=parseInt((el.textContent||'0').replace(/[^0-9]/g,''),10)||0;
+    if(!target) return;
+    var t0=performance.now(), dur=900;
+    function step(t){
+      var k=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-k,3);
+      el.textContent=Math.round(target*e).toLocaleString('ko-KR');
+      if(k<1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+
+  var q=d.getElementById('q');
+  if(q){
+    q.addEventListener('input', function(){
+      var v=(q.value||'').trim().toLowerCase();
+      d.querySelectorAll('#grid .card').forEach(function(c){
+        var name=(c.querySelector('h3')?c.querySelector('h3').textContent:'').toLowerCase();
+        var cat=(c.getAttribute('data-cat')||'').toLowerCase();
+        var desc=(c.querySelector('.desc')?c.querySelector('.desc').textContent:'').toLowerCase();
+        var hit=!v || name.indexOf(v)>=0 || cat.indexOf(v)>=0 || desc.indexOf(v)>=0;
+        c.style.display=hit?'':'none';
+      });
+    });
+  }
+
+  var tick=d.querySelector('.tick-in');
+  if(tick){ tick.innerHTML+=tick.innerHTML; }
+
+  if(window.matchMedia('(max-width:640px)').matches){
+    var sb=d.createElement('div'); sb.className='sticky-buy';
+    sb.innerHTML='<b style="color:#3ad6a5">24시간 자동배송</b><a class="btn btn-primary" href="#grid">상품 보기</a>';
+    d.body.appendChild(sb);
+    window.addEventListener('scroll', function(){
+      sb.classList.toggle('on', window.scrollY>380 && window.scrollY<d.body.scrollHeight-window.innerHeight-380);
+    }, {passive:true});
+  }
+
+  d.querySelectorAll('form.buy').forEach(function(f){
+    f.addEventListener('submit', function(ev){
+      if(f.dataset.sent==='1'){ ev.preventDefault(); return; }
+      var card=f.closest('.card');
+      var name=card&&card.querySelector('h3')?card.querySelector('h3').textContent:'상품';
+      var qty=(f.querySelector('select')||{}).value||'1';
+      if(!confirm(name+' · '+qty+'개를 지금 구매할까요?')){ ev.preventDefault(); return; }
+      f.dataset.sent='1';
+      var btn=f.querySelector('button');
+      if(btn){ btn.disabled=true; btn.textContent='처리 중…'; }
+    });
+  });
+
+  if(d.querySelector('.chip')){
+    setInterval(function(){
+      fetch('/store/api/charges',{credentials:'same-origin'}).then(function(r){return r.json();})
+      .then(function(j){
+        if(!j||!j.ok) return;
+        var b=d.querySelector('.chip b');
+        if(!b) return;
+        var cur=parseInt((b.textContent||'0').replace(/[^0-9]/g,''),10)||0;
+        if(cur!==j.balance){
+          b.textContent=Number(j.balance).toLocaleString('ko-KR');
+          b.parentElement.classList.remove('balance-pop');
+          void b.parentElement.offsetWidth;
+          b.parentElement.classList.add('balance-pop');
+          if(typeof toast==='function') toast('포인트 충전 확인 · '+Number(j.balance).toLocaleString('ko-KR')+'P');
+        }
+      }).catch(function(){});
+    }, 15000);
+  }
+
+  d.addEventListener('keydown', function(e){
+    if(e.key==='/' && e.target.tagName!=='INPUT' && e.target.tagName!=='TEXTAREA'){
+      e.preventDefault();
+      var f=d.querySelector('.cats'); if(f) f.scrollIntoView({behavior:'smooth',block:'center'});
+    }
+  });
+})();
+</script>
+</body>
+
+</html>
+

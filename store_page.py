@@ -1,0 +1,785 @@
+"""Apex Vending — 고객용 웹 스토어 (Google 로그인 · 충전 · 자동구매 · 후기)
+- 봇/DB와 동일한 database.py 를 사용해 재고/포인트/주문을 공유한다.
+- 관리자 대시보드와 완전히 분리된 공개 영역 (/store)
+"""
+import os
+import io
+import time
+import json
+import secrets
+import logging
+from urllib.parse import urlencode
+from functools import wraps
+from datetime import datetime, timedelta
+
+import requests
+from flask import (Blueprint, render_template_string, request, session, redirect,
+                   url_for, jsonify, abort, send_file)
+
+import database as db
+
+logger = logging.getLogger('store')
+
+BP = Blueprint('store', __name__, url_prefix='/store')
+
+# ============ 설정 ============
+GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
+GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+GOOGLE_USERINFO = 'https://www.googleapis.com/oauth2/v3/userinfo'
+
+
+def _base_url():
+    env = (os.getenv('STORE_BASE_URL') or '').strip().rstrip('/')
+    if env:
+        return env
+    return (db.get_setting('dashboard_url', '') or os.getenv('RENDER_EXTERNAL_URL', '')
+            or '').strip().rstrip('/')
+
+
+def _redirect_uri():
+    return _base_url() + '/store/auth/google/callback'
+
+
+def _kst():
+    return datetime.utcnow() + timedelta(hours=9)
+
+
+def _fmt(n):
+    try:
+        return f"{int(n or 0):,}"
+    except Exception:
+        return "0"
+
+
+# ============ 보안 유틸 ============
+_hits = {}
+
+
+def _rate(key, limit=30, window=60):
+    """간단 레이트리밋 (프로세스 메모리)"""
+    now = time.time()
+    arr = [t for t in _hits.get(key, []) if now - t < window]
+    if len(arr) >= limit:
+        _hits[key] = arr
+        return False
+    arr.append(now)
+    _hits[key] = arr
+    return True
+
+
+def _ip():
+    return (request.headers.get('X-Forwarded-For', request.remote_addr) or '').split(',')[0].strip()
+
+
+def _csrf():
+    tok = session.get('store_csrf')
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        session['store_csrf'] = tok
+    return tok
+
+
+def _check_csrf():
+    tok = (request.form.get('csrf') or request.headers.get('X-CSRF') or '').strip()
+    return bool(tok) and tok == session.get('store_csrf')
+
+
+def _uid():
+    return session.get('store_uid')
+
+
+def login_required(fn):
+    @wraps(fn)
+    def _w(*a, **kw):
+        if not _uid():
+            if request.path.startswith('/store/api'):
+                return jsonify({'ok': False, 'error': 'login_required'}), 401
+            return redirect(url_for('store.page_login'))
+        return fn(*a, **kw)
+    return _w
+
+
+def _me():
+    uid = _uid()
+    if not uid:
+        return None
+    name = session.get('store_name') or 'user'
+    try:
+        return db.get_or_create_user(str(uid), str(name))
+    except Exception:
+        return {'user_id': str(uid), 'username': name, 'balance': 0}
+
+
+# ============ Discord 알림 (봇 미개입 · REST 직접) ============
+def _discord_post(channel_id, embed=None, content=None):
+    token = ''
+    for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN'):
+        if (os.getenv(k) or '').strip():
+            token = os.getenv(k).strip()
+            break
+    if not token:
+        try:
+            token = str(db.get_setting('discord_token', '') or '').strip()
+        except Exception:
+            token = ''
+    cid = str(channel_id or '').strip()
+    if not token or not cid.isdigit():
+        return False
+    try:
+        payload = {'content': content or ''}
+        if embed:
+            e = dict(embed)
+            try:
+                e['color'] = int(e.get('color'))
+            except Exception:
+                e.pop('color', None)
+            payload['embeds'] = [e]
+        r = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                          headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
+                          json=payload, timeout=15)
+        return r.status_code in (200, 201)
+    except Exception as ex:
+        logger.warning(f"[store] discord post fail: {ex}")
+        return False
+
+
+def _notify_purchase(order_id, user_name, product, amount, qty=1):
+    cid = str(db.get_setting('purchase_log_channel_id', '') or '').strip()
+    if not cid.isdigit():
+        return
+    _discord_post(cid, content=None, embed={
+        'title': '웹 구매 완료',
+        'description': f"**{user_name}** 님이 웹 스토어에서 구매했습니다.",
+        'color': 0x3AD6A5,
+        'fields': [
+            {'name': '▸ 주문', 'value': f'#{order_id}', 'inline': True},
+            {'name': '▸ 상품', 'value': str(product), 'inline': True},
+            {'name': '▸ 수량', 'value': f'{qty}개', 'inline': True},
+            {'name': '▸ 결제', 'value': f'{_fmt(amount)}P', 'inline': True},
+            {'name': '▸ 경로', 'value': '웹 스토어', 'inline': True},
+        ],
+        'footer': {'text': 'APEX VENDING · WEB'},
+    })
+
+
+def _dm(user_id, embed=None, content=None):
+    token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
+    if not token:
+        return False
+    try:
+        h = {'Authorization': f'Bot {token}', 'Content-Type': 'application/json'}
+        r = requests.post('https://discord.com/api/v10/users/@me/channels',
+                          headers=h, json={'recipient_id': str(user_id)}, timeout=15)
+        if r.status_code not in (200, 201):
+            return False
+        cid = r.json().get('id')
+        payload = {'content': content or ''}
+        if embed:
+            e = dict(embed)
+            try:
+                e['color'] = int(e.get('color'))
+            except Exception:
+                e.pop('color', None)
+            payload['embeds'] = [e]
+        rr = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                           headers=h, json=payload, timeout=15)
+        return rr.status_code in (200, 201)
+    except Exception:
+        return False
+
+
+# ============ 인증 ============
+@BP.route('/auth/google')
+def auth_google():
+    cid = (os.getenv('GOOGLE_CLIENT_ID') or '').strip()
+    if not cid:
+        return redirect(url_for('store.page_login', err='google_setup'))
+    if not _rate('auth:' + _ip(), 20, 60):
+        abort(429)
+    state = secrets.token_urlsafe(18)
+    session['store_state'] = state
+    q = {'client_id': cid, 'redirect_uri': _redirect_uri(), 'response_type': 'code',
+         'scope': 'openid email profile', 'state': state, 'prompt': 'select_account'}
+    return redirect(GOOGLE_AUTH_URL + '?' + urlencode(q))
+
+
+@BP.route('/auth/google/callback')
+def auth_callback():
+    code, state = request.args.get('code'), request.args.get('state')
+    if not code or not state or state != session.get('store_state'):
+        return redirect(url_for('store.page_login', err='state'))
+    cid = (os.getenv('GOOGLE_CLIENT_ID') or '').strip()
+    cs = (os.getenv('GOOGLE_CLIENT_SECRET') or '').strip()
+    try:
+        tok = requests.post(GOOGLE_TOKEN_URL, data={
+            'code': code, 'client_id': cid, 'client_secret': cs,
+            'redirect_uri': _redirect_uri(), 'grant_type': 'authorization_code'}, timeout=15).json()
+        at = tok.get('access_token')
+        if not at:
+            return redirect(url_for('store.page_login', err='token'))
+        info = requests.get(GOOGLE_USERINFO, headers={'Authorization': f'Bearer {at}'}, timeout=15).json()
+    except Exception as ex:
+        logger.warning(f"[store] google auth fail: {ex}")
+        return redirect(url_for('store.page_login', err='oauth'))
+    sub = str(info.get('sub') or '')
+    if not sub:
+        return redirect(url_for('store.page_login', err='no_sub'))
+    name = str(info.get('name') or info.get('email') or 'user')[:40]
+    session.clear()
+    session['store_uid'] = sub
+    session['store_name'] = name
+    session['store_email'] = info.get('email')
+    session['store_pic'] = info.get('picture')
+    session.permanent = True
+    try:
+        db.get_or_create_user(sub, name)
+    except Exception:
+        pass
+    return redirect(url_for('store.index'))
+
+
+@BP.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('store.index'))
+
+
+# ============ 페이지 ============
+@BP.route('/')
+def index():
+    me = _me()
+    products = []
+    try:
+        for p in db.get_products(active_only=True):
+            try:
+                stock = db.count_sellable_keys(p['id'])
+            except Exception:
+                stock = 0
+            products.append({'id': p['id'], 'name': p['name'], 'price': int(p['price'] or 0),
+                             'category': p.get('category') or '기타',
+                             'desc': (p.get('description') or '')[:90], 'stock': stock})
+    except Exception as ex:
+        logger.warning(f"[store] products fail: {ex}")
+    rate = 0
+    if me:
+        try:
+            rate = int(db.get_tier_discount(me['user_id']) or 0)
+        except Exception:
+            rate = 0
+    cats = sorted({p['category'] for p in products})
+
+    # ── HOT(이번 주 판매 TOP3) / LIVE / 통계 ──
+    hot_ids, live, stats = [], [], {'sold': 0, 'stock': 0, 'last': '-'}
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT product_id, COUNT(*) AS n FROM orders "
+                  "WHERE status IN ('completed','confirmed') "
+                  "AND date(created_at,'+9 hours') >= date('now','+9 hours','-6 day') "
+                  "GROUP BY product_id ORDER BY n DESC LIMIT 3")
+        hot_ids = [int(r['product_id']) for r in c.fetchall()]
+        c.execute("SELECT COALESCE(COUNT(*),0) AS n FROM orders WHERE status IN ('completed','confirmed')")
+        stats['sold'] = int(c.fetchone()['n'] or 0)
+        c.execute("SELECT username, product_name, created_at FROM orders "
+                  "WHERE status IN ('completed','confirmed') ORDER BY id DESC LIMIT 30")
+        now_utc = datetime.utcnow()
+        for r in c.fetchall():
+            name = str(r['username'] or 'user')
+            name = (name[:2] + '***') if len(name) > 2 else name[:1] + '**'
+            ago = ''
+            try:
+                dt = datetime.strptime(str(r['created_at'])[:19], '%Y-%m-%d %H:%M:%S')
+                mins = int((now_utc - dt).total_seconds() // 60)
+                if mins < 1:
+                    ago = '방금'
+                elif mins < 60:
+                    ago = f'{mins}분'
+                elif mins < 1440:
+                    ago = f'{mins // 60}시간'
+                else:
+                    ago = f'{mins // 1440}일'
+            except Exception:
+                ago = ''
+            live.append({'name': name, 'product': r['product_name'], 'ago': ago})
+        c.execute("SELECT COALESCE(SUM(1),0) AS n FROM keys WHERE IFNULL(used,0)=0 AND IFNULL(invalid,0)=0")
+        stats['stock'] = int(c.fetchone()['n'] or 0)
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] stats fail: {ex}")
+    stats['last'] = (db.get_setting('last_restock_at', '') or '')[:16] or '-'
+
+    return render_template_string(
+        TEMPLATE, page='home', me=me, products=products, cats=cats, rate=rate, fmt=_fmt,
+        csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
+        base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
+        hot_ids=hot_ids, live=live, stats=stats,
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/login')
+def page_login():
+    return render_template_string(
+        TEMPLATE, page='login', me=None, products=[], cats=[], rate=0, fmt=_fmt,
+        csrf=_csrf(), err=request.args.get('err'), ok=None, base=_base_url(),
+        reviews=[], orders=[], deliveries=[], charges=[],
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/me')
+@login_required
+def me_page():
+    me = _me()
+    orders, deliveries, charges = [], [], []
+    try:
+        orders = db.get_orders(user_id=str(_uid()), limit=10) or []
+    except Exception:
+        pass
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT token, pin, product_name, amount, created_at FROM deliveries "
+                  "WHERE user_id=? ORDER BY id DESC LIMIT 10", (str(_uid()),))
+        deliveries = [dict(r) for r in c.fetchall()]
+        c.execute("SELECT id, amount, depositor_name, status, created_at FROM charge_requests "
+                  "WHERE user_id=? ORDER BY id DESC LIMIT 10", (str(_uid()),))
+        charges = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception:
+        pass
+    return render_template_string(
+        TEMPLATE, page='me', me=me, products=[], cats=[], rate=0, orders=orders,
+        deliveries=deliveries, charges=charges, fmt=_fmt, csrf=_csrf(), base=_base_url(),
+        err=None, ok=None, reviews=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/reviews')
+def reviews_page():
+    rows = []
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT id, username, product_name, rating, content, created_at, "
+                  "(image IS NOT NULL) AS has_img FROM store_reviews ORDER BY id DESC LIMIT 30")
+        rows = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception:
+        rows = []
+    return render_template_string(
+        TEMPLATE, page='reviews', me=_me(), products=[], cats=[], rate=0, reviews=rows,
+        fmt=_fmt, csrf=_csrf(), base=_base_url(), err=None, ok=None,
+        orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+# ============ 충전 신청 ============
+@BP.route('/charge', methods=['POST'])
+@login_required
+def do_charge():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('charge:' + _ip(), 10, 60):
+        abort(429)
+    try:
+        amount = int(str(request.form.get('amount') or 0).replace(',', ''))
+    except Exception:
+        amount = 0
+    depositor = (request.form.get('depositor') or '').strip()[:20] or (session.get('store_name') or 'user')[:20]
+    if amount < 1000 or amount > 500000:
+        return redirect(url_for('store.me_page', err='amount'))
+    try:
+        rid = db.create_charge_request(str(_uid()), session.get('store_name') or 'user',
+                                      depositor, amount)
+        logger.info(f"[store] charge #{rid} {amount:,}원 / {depositor}")
+    except Exception as ex:
+        logger.warning(f"[store] charge fail: {ex}")
+        return redirect(url_for('store.me_page', err='charge'))
+    return redirect(url_for('store.me_page', ok='charge'))
+
+
+@BP.route('/api/charges')
+@login_required
+def api_charges():
+    rows, bal = [], 0
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT id, amount, status, created_at FROM charge_requests "
+                  "WHERE user_id=? ORDER BY id DESC LIMIT 5", (str(_uid()),))
+        rows = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception:
+        pass
+    try:
+        bal = int(db.get_balance(str(_uid())) or 0)
+    except Exception:
+        pass
+    return jsonify({'ok': True, 'balance': bal, 'charges': rows})
+
+
+# ============ 구매 (자동 배송) ============
+@BP.route('/buy/<int:pid>', methods=['POST'])
+@login_required
+def do_buy(pid):
+    if not _check_csrf():
+        abort(400)
+    if not _rate('buy:' + _ip(), 20, 60):
+        abort(429)
+    uid, name = str(_uid()), session.get('store_name') or 'user'
+    try:
+        qty = max(1, min(5, int(request.form.get('qty') or 1)))
+    except Exception:
+        qty = 1
+
+    product = None
+    for p in db.get_products(active_only=True):
+        if int(p['id']) == pid:
+            product = p
+            break
+    if not product:
+        return redirect(url_for('store.index', err='noprod'))
+    try:
+        stock = db.count_sellable_keys(pid)
+    except Exception:
+        stock = 0
+    if stock < qty:
+        return redirect(url_for('store.index', err='stock'))
+
+    unit = int(product['price'] or 0)
+    try:
+        rate = int(db.get_tier_discount(uid) or 0)
+        if rate:
+            unit = max(0, round(unit * (100 - rate) / 100))
+    except Exception:
+        pass
+    total = unit * qty
+    try:
+        balance = int(db.get_balance(uid) or 0)
+    except Exception:
+        balance = 0
+    if balance < total:
+        return redirect(url_for('store.index', err='point'))
+
+    try:
+        if total > 0 and not db.deduct_balance(uid, total, trans_type='purchase',
+                                               description=f"웹 구매 {product['name']} x{qty}"):
+            return redirect(url_for('store.index', err='point'))
+        order_id = db.create_order(uid, name, pid, product['name'], total)
+    except Exception as ex:
+        logger.warning(f"[store] order fail: {ex}")
+        return redirect(url_for('store.index', err='order'))
+
+    keys = []
+    for _ in range(qty):
+        try:
+            k = db.get_available_key(pid)
+        except Exception:
+            k = None
+        if not k:
+            break
+        try:
+            conn = db.get_conn()
+            c = conn.cursor()
+            c.execute('UPDATE keys SET used=1, order_id=? WHERE id=?', (order_id, k['id']))
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+        keys.append(k)
+
+    if not keys:
+        try:
+            db.add_balance(uid, name, total, trans_type='refund', description='재고 소진 환불')
+            db.update_order_status(order_id, 'cancelled')
+        except Exception:
+            pass
+        return redirect(url_for('store.index', err='stock'))
+    if len(keys) < qty:
+        try:
+            refund = int(total * (qty - len(keys)) / qty)
+            if refund > 0:
+                db.add_balance(uid, name, refund, trans_type='refund',
+                               description=f'부분 환불 ({len(keys)}/{qty})')
+        except Exception:
+            pass
+
+    try:
+        db.update_order_status(order_id, 'completed', key_id=keys[0]['id'])
+    except Exception:
+        pass
+
+    links = []
+    for k in keys:
+        content, fname, fdata = '', '', None
+        try:
+            if (k.get('file_size') or 0) > 0:
+                got = db.get_key_file(k['id'])
+                if got:
+                    fname, fdata = got
+                    content = fdata.decode('utf-8', errors='ignore')
+            else:
+                content = (k.get('key_value') or '').strip()
+        except Exception:
+            content = (k.get('key_value') or '').strip()
+        try:
+            token, pin = db.create_delivery(order_id, uid, product['name'], content=content,
+                                            file_name=fname, file_data=fdata, amount=total)
+            links.append({'url': f"/p/{token}", 'pin': pin})
+        except Exception as ex:
+            logger.warning(f"[store] delivery fail: {ex}")
+
+    _notify_purchase(order_id, name, product['name'], total, len(keys))
+    try:
+        session['store_deliveries'] = (links + (session.get('store_deliveries') or []))[:10]
+    except Exception:
+        pass
+    try:
+        _dm(uid, embed={
+            'title': '구매 완료 · 웹 스토어',
+            'description': f"**{product['name']}** × {len(keys)}개 자동 배송되었습니다.",
+            'color': 0x3AD6A5,
+            'fields': [{'name': f'쿠키 {i+1}',
+                        'value': f"[전달 페이지 열기]({_base_url()}{l['url']}) · PIN `{l['pin']}`",
+                        'inline': False} for i, l in enumerate(links)][:5],
+            'footer': {'text': 'APEX VENDING · WEB'},
+        })
+    except Exception:
+        pass
+    return redirect(url_for('store.me_page', ok='buy'))
+
+
+# ============ 자체 계정 (ID / 비밀번호) ============
+def _ensure_accounts():
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("""CREATE TABLE IF NOT EXISTS store_accounts (
+            username TEXT PRIMARY KEY COLLATE NOCASE,
+            pw_hash TEXT NOT NULL, salt TEXT NOT NULL,
+            discord_id TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            last_login TEXT)""")
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] accounts schema: {ex}")
+
+
+try:
+    _ensure_accounts()
+except Exception:
+    pass
+
+import hashlib
+import hmac
+
+
+def _pw_hash(pw, salt_hex):
+    return hashlib.pbkdf2_hmac('sha256', str(pw).encode('utf-8'),
+                               bytes.fromhex(salt_hex), 200000).hex()
+
+
+def _login_success(username, discord_id):
+    session.clear()
+    session.permanent = True
+    session['store_uid'] = str(discord_id) if (discord_id or '').isdigit() else f"web:{username.lower()}"
+    session['store_name'] = username
+    try:
+        db.get_or_create_user(session['store_uid'], username)
+    except Exception:
+        pass
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("UPDATE store_accounts SET last_login=datetime('now') WHERE username=?", (username,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+@BP.route('/signup', methods=['POST'])
+def do_signup():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('signup:' + _ip(), 5, 600):
+        return redirect(url_for('store.page_login', err='slow'))
+    u = (request.form.get('username') or '').strip()
+    pw = (request.form.get('password') or '')
+    pw2 = (request.form.get('password2') or '')
+    did = (request.form.get('discord_id') or '').strip()
+    if not (3 <= len(u) <= 20) or not u.replace('_', '').replace('-', '').isalnum():
+        return redirect(url_for('store.page_login', err='id'))
+    if len(pw) < 8 or pw != pw2:
+        return redirect(url_for('store.page_login', err='pw'))
+    if did and not did.isdigit():
+        return redirect(url_for('store.page_login', err='disid'))
+    salt = secrets.token_hex(16)
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT 1 FROM store_accounts WHERE username=?", (u,))
+        if c.fetchone():
+            conn.close()
+            return redirect(url_for('store.page_login', err='exists'))
+        c.execute("INSERT INTO store_accounts (username, pw_hash, salt, discord_id) VALUES (?,?,?,?)",
+                  (u, _pw_hash(pw, salt), salt, did or None))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] signup: {ex}")
+        return redirect(url_for('store.page_login', err='save'))
+    _login_success(u, did)
+    return redirect(url_for('store.index', ok='signup'))
+
+
+@BP.route('/login', methods=['POST'])
+def do_login():
+    if not _check_csrf():
+        abort(400)
+    u = (request.form.get('username') or '').strip()
+    pw = (request.form.get('password') or '')
+    key = f'login:{_ip()}:{u.lower()}'
+    if not _rate(key, 6, 300):
+        return redirect(url_for('store.page_login', err='lock'))
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT username, pw_hash, salt, discord_id FROM store_accounts WHERE username=?", (u,))
+        row = c.fetchone()
+        conn.close()
+    except Exception:
+        row = None
+    if not row or not hmac.compare_digest(_pw_hash(pw, row['salt']), row['pw_hash']):
+        return redirect(url_for('store.page_login', err='bad'))
+    _login_success(row['username'], row['discord_id'])
+    return redirect(url_for('store.index', ok='login'))
+
+
+# ============ 등록 ============
+def register(app):
+    try:
+        app.config.setdefault('SESSION_COOKIE_HTTPONLY', True)
+        app.config.setdefault('SESSION_COOKIE_SAMESITE', 'Lax')
+    except Exception:
+        pass
+    app.register_blueprint(BP)
+    logger.info("[store] /store 등록 완료")
+
+
+_TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates', 'store.html')
+TEMPLATE = ''
+try:
+    with open(_TEMPLATE_PATH, encoding='utf-8') as _f:
+        TEMPLATE = _f.read()
+except Exception as _e:
+    logger.error(f"[store] 템플릿 로드 실패: {_e}")
+
+
+# ============ 리뷰 (작성 + 이미지) ============
+def _ensure_review_schema():
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("""CREATE TABLE IF NOT EXISTS store_reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT, username TEXT, product_id INTEGER, product_name TEXT,
+            rating INTEGER, content TEXT, image BLOB, image_type TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] review schema: {ex}")
+
+
+try:
+    _ensure_review_schema()
+except Exception:
+    pass
+
+ALLOWED_IMG = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}
+MAX_IMG = 2 * 1024 * 1024
+
+
+@BP.route('/reviews', methods=['POST'])
+@login_required
+def do_review():
+    if not _check_csrf():
+        abort(400)
+    if not _rate('review:' + _ip(), 6, 300):
+        abort(429)
+    try:
+        rating = max(1, min(5, int(request.form.get('rating') or 5)))
+    except Exception:
+        rating = 5
+    content = (request.form.get('content') or '').strip()
+    pid = request.form.get('product_id') or ''
+    if len(''.join(content.split())) < 10:
+        return redirect(url_for('store.reviews_page', err='short'))
+
+    image, itype = None, None
+    f = request.files.get('image')
+    if f and f.filename:
+        mime = (f.mimetype or '').lower()
+        if mime not in ALLOWED_IMG:
+            return redirect(url_for('store.reviews_page', err='imgtype'))
+        data = f.read(MAX_IMG + 1)
+        if len(data) > MAX_IMG:
+            return redirect(url_for('store.reviews_page', err='imgsize'))
+        head = data[:12]
+        ok = ((mime == 'image/png' and head[:4] == b'\x89PNG') or
+              (mime == 'image/jpeg' and head[:2] == b'\xff\xd8') or
+              (mime == 'image/webp' and head[:4] == b'RIFF' and data[8:12] == b'WEBP'))
+        if not ok:
+            return redirect(url_for('store.reviews_page', err='imgbad'))
+        image, itype = data, mime
+
+    pname = ''
+    try:
+        for p in db.get_products():
+            if str(p['id']) == str(pid):
+                pname = p['name']
+                break
+    except Exception:
+        pass
+
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("INSERT INTO store_reviews (user_id, username, product_id, product_name, rating, "
+                  "content, image, image_type) VALUES (?,?,?,?,?,?,?,?)",
+                  (str(_uid()), session.get('store_name') or 'user',
+                   int(pid) if str(pid).isdigit() else None, pname, rating, content[:800], image, itype))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] review save: {ex}")
+        return redirect(url_for('store.reviews_page', err='review'))
+
+    cid = str(db.get_setting('review_channel_id', '') or '').strip()
+    if cid.isdigit():
+        _discord_post(cid, embed={
+            'title': '새 후기 (웹)',
+            'description': content[:600],
+            'color': 0xE6B64A,
+            'fields': [
+                {'name': '▸ 상품', 'value': pname or '-', 'inline': True},
+                {'name': '▸ 별점', 'value': '★' * rating, 'inline': True},
+                {'name': '▸ 작성자', 'value': session.get('store_name') or 'user', 'inline': True},
+            ],
+            'footer': {'text': 'APEX 로블쿠키 · 후기'},
+        })
+    return redirect(url_for('store.reviews_page', ok='review'))
+
+
+@BP.route('/review-image/<int:rid>')
+def review_image(rid):
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT image, image_type FROM store_reviews WHERE id=?", (int(rid),))
+        row = c.fetchone()
+        conn.close()
+        if not row or not row['image']:
+            abort(404)
+        return send_file(io.BytesIO(bytes(row['image'])),
+                         mimetype=row['image_type'] or 'image/jpeg', max_age=86400)
+    except Exception:
+        abort(404)

@@ -236,6 +236,20 @@ except Exception as _e:
 try:
     import guide_page
     guide_page.register(app)
+
+# 고객용 웹 스토어 (/store)
+try:
+    import store_page
+    store_page.register(app)
+except Exception as _store_err:
+    logger.warning(f"[STORE] 등록 실패: {_store_err}")
+
+# 고객용 웹 스토어 (/store · Google 로그인 · 자동구매)
+try:
+    import store_page
+    store_page.register(app)
+except Exception as _store_err:
+    logger.warning(f"[STORE] 스토어 등록 실패: {_store_err}")
     logger.info("[GUIDE] 사용법 페이지 라우트 등록 완료")
 except Exception as _e:
     logger.warning(f"[GUIDE] 등록 실패: {_e}")
