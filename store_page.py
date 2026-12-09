@@ -859,6 +859,7 @@ def register(app):
     try:
         app.config.setdefault('SESSION_COOKIE_HTTPONLY', True)
         app.config.setdefault('SESSION_COOKIE_SAMESITE', 'Lax')
+        app.config.setdefault('PERMANENT_SESSION_LIFETIME', 60 * 60 * 24 * 30)
     except Exception:
         pass
     app.register_blueprint(BP)
