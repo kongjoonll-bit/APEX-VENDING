@@ -361,10 +361,25 @@ def me_page():
         conn.close()
     except Exception:
         pass
+    # 등급 정보 (내 등급 + 등급별 할인표)
+    tier, tiers, next_tier = None, [], None
+    try:
+        tier = db.get_user_tier(_uid())
+    except Exception:
+        tier = None
+    try:
+        tiers = db.get_tier_config() or []
+    except Exception:
+        tiers = []
+    try:
+        next_tier = db.get_next_tier(_uid()) if hasattr(db, 'get_next_tier') else None
+    except Exception:
+        next_tier = None
     return render_template_string(
         TEMPLATE, page='me', me=me, products=[], cats=[], rate=0, orders=orders,
         deliveries=deliveries, charges=charges, fmt=_fmt, csrf=_csrf(), base=_base_url(),
         err=request.args.get('err'), ok=request.args.get('ok'), reviews=[],
+        tier=tier, tiers=tiers, next_tier=next_tier,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 @BP.route('/reviews')
