@@ -1040,6 +1040,263 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
   }
 })();
 </script>
+<style id="apex-ultra-1">
+/* ============ APEX ULTRA — 1) 배경 / 네비 / 버튼 ============ */
+:root{
+  --ux-mint:#3ad6a5; --ux-violet:#8b5cf6; --ux-cyan:#22d3ee; --ux-gold:#e6b64a;
+  --ux-line:rgba(148,163,184,.14); --ux-txt:#eef3f9; --ux-muted:#8b98ac;
+}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(1100px 620px at 12% -12%,rgba(139,92,246,.13),transparent 62%),
+    radial-gradient(940px 560px at 92% -4%,rgba(58,214,165,.11),transparent 60%),
+    radial-gradient(760px 700px at 50% 118%,rgba(34,211,238,.07),transparent 65%),
+    #05070c !important;
+  color:var(--ux-txt);
+  -webkit-font-smoothing:antialiased
+}
+/* 오로라 블롭 (은은하게 떠다님) */
+body::before,body::after{
+  content:'';position:fixed;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(80px);opacity:.5
+}
+body::before{
+  width:46vmax;height:46vmax;left:-14vmax;top:-16vmax;
+  background:radial-gradient(circle,rgba(139,92,246,.42),transparent 68%);
+  animation:uxFloat1 22s ease-in-out infinite alternate
+}
+body::after{
+  width:40vmax;height:40vmax;right:-12vmax;bottom:-14vmax;
+  background:radial-gradient(circle,rgba(58,214,165,.36),transparent 68%);
+  animation:uxFloat2 26s ease-in-out infinite alternate
+}
+@keyframes uxFloat1{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(6vmax,4vmax,0) scale(1.12)}}
+@keyframes uxFloat2{0%{transform:translate3d(0,0,0) scale(1.08)}100%{transform:translate3d(-5vmax,-4vmax,0) scale(.96)}}
+
+/* 네비: 글래스 + 스크롤 반응 */
+nav,header.nav,.navbar{
+  background:rgba(6,9,14,.62)!important;
+  backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  border-bottom:1px solid var(--ux-line)!important;
+  transition:box-shadow .3s,background .3s;
+}
+body.ux-scrolled nav,body.ux-scrolled header.nav,body.ux-scrolled .navbar{
+  box-shadow:0 18px 50px -34px rgba(0,0,0,.95),0 0 0 1px rgba(58,214,165,.08)
+}
+nav a{
+  position:relative;transition:color .18s ease;
+}
+nav a::after{
+  content:'';position:absolute;left:12%;right:12%;bottom:-6px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,var(--ux-mint),var(--ux-cyan));
+  transform:scaleX(0);transform-origin:left;transition:transform .28s cubic-bezier(.2,.8,.25,1)
+}
+nav a:hover{color:#fff!important}
+nav a:hover::after,nav a.active::after{transform:scaleX(1)}
+
+/* 버튼: 그라데이션 + 광택 스윕 + 눌림 */
+button,.btn,[class*="btn"]{
+  position:relative;overflow:hidden;border-radius:12px;
+  transition:transform .16s cubic-bezier(.2,.7,.3,1),box-shadow .22s,filter .18s;
+}
+button:hover,.btn:hover,[class*="btn"]:hover{transform:translateY(-1.5px);filter:brightness(1.06)}
+button:active,.btn:active,[class*="btn"]:active{transform:translateY(0) scale(.985)}
+button::after,.btn::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%);
+  transform:translateX(-130%);transition:transform .6s ease
+}
+button:hover::after,.btn:hover::after{transform:translateX(130%)}
+
+/* 입력 포커스 링 */
+input:focus,select:focus,textarea:focus{
+  outline:none!important;border-color:rgba(58,214,165,.5)!important;
+  box-shadow:0 0 0 3px rgba(58,214,165,.13)!important
+}
+</style>
+<style id="apex-ultra-2">
+/* ============ APEX ULTRA — 2) 상품 카드 / 모달 / 스크롤 리빌 ============ */
+/* 카드 (클래스명 무관하게 동작하도록 속성 매칭) */
+[class*="card"],[class*="prod"],[class*="item"]{
+  transition:transform .28s cubic-bezier(.2,.8,.25,1),box-shadow .3s,border-color .3s;
+  will-change:transform;
+  border-radius:16px;
+}
+.grid > *,[class*="grid"] > *{
+  transition:transform .3s cubic-bezier(.2,.8,.25,1),box-shadow .32s,border-color .3s;
+  position:relative;
+}
+.grid > *:hover,[class*="grid"] > *:hover{
+  transform:translateY(-6px);
+  box-shadow:0 30px 60px -38px rgba(0,0,0,.95),0 0 0 1px rgba(58,214,165,.22);
+  z-index:2
+}
+/* 이미지 줌 */
+.grid > * img,[class*="grid"] > * img{
+  transition:transform .5s cubic-bezier(.2,.8,.25,1),filter .4s
+}
+.grid > *:hover img,[class*="grid"] > *:hover img{transform:scale(1.06);filter:saturate(1.12) brightness(1.04)}
+/* 카드 위 광택 스윕 */
+.grid > *::after,[class*="grid"] > *::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.10) 50%,transparent 60%);
+  transform:translateX(-120%);transition:transform .75s ease;opacity:0
+}
+.grid > *:hover::after,[class*="grid"] > *:hover::after{transform:translateX(120%);opacity:1}
+/* 테두리 발광 (마우스 추적 변수 사용) */
+[class*="grid"] > *:hover{
+  --ux-glow:1;
+}
+
+/* 모달 */
+[class*="modal"]{
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)
+}
+[class*="modal"] *{scrollbar-width:thin}
+@keyframes uxPop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+[class*="modal"][style*="flex"],[class*="modal"].show,[class*="modal"].open{
+  animation:uxPop .32s cubic-bezier(.2,.8,.25,1) both
+}
+
+/* 섹션 타이틀 밑줄 그라데이션 */
+h2,h3{position:relative}
+h2::after{
+  content:'';display:block;width:34px;height:3px;margin-top:8px;border-radius:3px;
+  background:linear-gradient(90deg,var(--ux-mint),var(--ux-cyan));
+  animation:uxLine .8s cubic-bezier(.2,.8,.25,1) both
+}
+@keyframes uxLine{from{width:0;opacity:0}to{width:34px;opacity:1}}
+
+/* JS가 붙이는 리빌 (JS 없으면 그대로 보임 → 안전) */
+.ux-rev{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.8,.25,1)}
+.ux-rev.ux-in{opacity:1;transform:none}
+/* 리빌 완료 후에도 hover 리프트가 유지되도록 */
+.ux-rev.ux-in:hover{transform:translateY(-6px)}
+
+/* 커서 글로우 */
+#uxCursor{
+  position:fixed;left:0;top:0;width:260px;height:260px;border-radius:50%;pointer-events:none;z-index:1;
+  background:radial-gradient(circle,rgba(58,214,165,.10),transparent 66%);
+  transform:translate3d(-50%,-50%,0);transition:opacity .3s;opacity:0;mix-blend-mode:screen
+}
+@media (hover:hover) and (pointer:fine){ #uxCursor{opacity:1} }
+
+/* 스크롤 상단 진행바 */
+#uxBar{
+  position:fixed;left:0;top:0;height:2px;width:0;z-index:900;pointer-events:none;
+  background:linear-gradient(90deg,var(--ux-violet),var(--ux-mint),var(--ux-cyan));
+  box-shadow:0 0 12px rgba(58,214,165,.6)
+}
+
+/* LIVE 티커 부드럽게 */
+[class*="tick"] [class*="tick-in"]{will-change:transform}
+
+/* 모바일 & 접근성 */
+@media (max-width:640px){
+  .grid > *:hover,[class*="grid"] > *:hover{transform:none}
+  body::before,body::after{opacity:.34;filter:blur(60px)}
+  #uxCursor{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+  .ux-rev{opacity:1!important;transform:none!important}
+}
+</style>
+<script id="apex-ultra-js">
+(function(){
+  'use strict';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* 1) 스크롤 진행바 + 네비 그림자 */
+  var bar = document.createElement('div'); bar.id = 'uxBar';
+  document.body.appendChild(bar);
+  var nav = document.querySelector('nav, header.nav, .navbar');
+  var raf = false;
+  function onScroll(){
+    if (raf) return; raf = true;
+    requestAnimationFrame(function(){
+      var h = document.documentElement;
+      var max = (h.scrollHeight - h.clientHeight) || 1;
+      var p = Math.min(1, (h.scrollTop || document.body.scrollTop) / max);
+      bar.style.width = (p * 100).toFixed(2) + '%';
+      document.body.classList.toggle('ux-scrolled', (h.scrollTop || 0) > 8);
+      raf = false;
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+  /* 2) 커서 글로우 (데스크톱) */
+  if (!reduce && window.matchMedia('(hover:hover) and (pointer:fine)').matches){
+    var cur = document.createElement('div'); cur.id = 'uxCursor';
+    document.body.appendChild(cur);
+    var tx = -300, ty = -300, cx = -300, cy = -300;
+    window.addEventListener('mousemove', function(e){ tx = e.clientX; ty = e.clientY; }, {passive:true});
+    (function loop(){
+      cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
+      cur.style.transform = 'translate3d(' + (cx - 130) + 'px,' + (cy - 130) + 'px,0)';
+      requestAnimationFrame(loop);
+    })();
+  }
+
+  /* 3) 스크롤 리빌 */
+  var targets = [];
+  document.querySelectorAll('[class*="grid"] > *, section, .ux-rev').forEach(function(el){ targets.push(el); });
+  if (!reduce && 'IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting){ en.target.classList.add('ux-in'); io.unobserve(en.target); }
+      });
+    }, {threshold:0.08, rootMargin:'0px 0px -40px 0px'});
+    targets.forEach(function(el, i){
+      if (el.classList.contains('ux-rev')) { io.observe(el); return; }
+      el.classList.add('ux-rev');
+      el.style.transitionDelay = Math.min(i % 8, 8) * 40 + 'ms';
+      io.observe(el);
+    });
+  }
+
+  /* 4) 카드 마우스 추적 하이라이트 */
+  if (!reduce){
+    document.querySelectorAll('[class*="grid"] > *').forEach(function(card){
+      card.addEventListener('mousemove', function(e){
+        var r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+        card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+      }, {passive:true});
+    });
+  }
+
+  /* 5) 버튼 리플 */
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('button, .btn, [class*="btn"]');
+    if (!b || reduce) return;
+    var r = b.getBoundingClientRect();
+    var s = document.createElement('span');
+    s.style.cssText = 'position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);'
+      + 'background:radial-gradient(circle,rgba(255,255,255,.42),transparent 68%);'
+      + 'width:8px;height:8px;left:' + (e.clientX - r.left) + 'px;top:' + (e.clientY - r.top) + 'px;'
+      + 'transition:width .5s ease,height .5s ease,opacity .5s ease;opacity:.9;z-index:0';
+    b.appendChild(s);
+    requestAnimationFrame(function(){ s.style.width = '320px'; s.style.height = '320px'; s.style.opacity = '0'; });
+    setTimeout(function(){ try{ b.removeChild(s);}catch(_){} }, 560);
+  }, {passive:true});
+
+  /* 6) 숫자 카운트업 (KPI/통계 텍스트) */
+  if (!reduce){
+    document.querySelectorAll('[data-count]').forEach(function(el){
+      var to = parseInt(el.getAttribute('data-count'), 10) || 0, t0 = null;
+      function step(ts){
+        if (!t0) t0 = ts;
+        var k = Math.min(1, (ts - t0) / 900);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString();
+        if (k < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    });
+  }
+})();
+</script>
 </body>
 
 </html>
