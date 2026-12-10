@@ -3452,15 +3452,15 @@ class ChargeApproveView(discord.ui.View):
     async def _decide(self, interaction: discord.Interaction, approve: bool):
         # 관리자 권한 확인
         if not db.is_admin(str(interaction.user.id)):
-            await interaction.response.send_message("관리자만 처리할 수 있습니다.", ephemeral=True)
+            await interaction.followup.send("관리자만 처리할 수 있습니다.", ephemeral=True)
             return
 
         req = db.get_charge_request(self.charge_id)
         if not req:
-            await interaction.response.send_message("충전 요청을 찾을 수 없습니다.", ephemeral=True)
+            await interaction.followup.send("충전 요청을 찾을 수 없습니다.", ephemeral=True)
             return
         if req['status'] != 'pending':
-            await interaction.response.send_message(f"이미 처리된 요청입니다. (상태: {req['status']})", ephemeral=True)
+            await interaction.followup.send(f"이미 처리된 요청입니다. (상태: {req['status']})", ephemeral=True)
             return
 
         if approve:
