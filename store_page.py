@@ -278,6 +278,13 @@ def index():
                   "AND date(created_at,'+9 hours') >= date('now','+9 hours','-6 day') "
                   "GROUP BY product_id ORDER BY n DESC LIMIT 3")
         hot_ids = [int(r['product_id']) for r in c.fetchall()]
+        # 관리자 수동 HOT 지정 우선 (products.hot=1) → 자동 TOP3 로 채움
+        try:
+            c.execute("SELECT id FROM products WHERE COALESCE(hot,0) = 1 ORDER BY id ASC")
+            manual_hot = [int(r['id']) for r in c.fetchall()]
+            hot_ids = (manual_hot + [x for x in hot_ids if x not in manual_hot])[:6]
+        except Exception:
+            pass
         c.execute("SELECT COALESCE(COUNT(*),0) AS n FROM orders WHERE status IN ('completed','confirmed')")
         stats['sold'] = int(c.fetchone()['n'] or 0)
         c.execute("SELECT username, product_name, created_at FROM orders "
