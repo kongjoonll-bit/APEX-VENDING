@@ -1841,6 +1841,167 @@ def api_deduct_points(user_id):
     new_balance = db.get_balance(user_id)
     return jsonify({'success': True, 'balance': new_balance})
 
+# --- Users: 차단 / 선공개 알림 ---
+def _ensure_ban_schema():
+    """users 테이블에 차단 관련 컬럼 보장 (멱등)"""
+    try:
+        conn = db.get_conn()
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(users)')]
+        for col, ddl in (('banned', "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0"),
+                         ('ban_reason', "ALTER TABLE users ADD COLUMN ban_reason TEXT DEFAULT ''"),
+                         ('banned_until', "ALTER TABLE users ADD COLUMN banned_until TEXT DEFAULT ''")):
+            if col not in cols:
+                conn.execute(ddl)
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[BAN] 스키마 확인 실패: {e}")
+
+def _dm_embed(user_id, embed):
+    """봇 토큰으로 유저 DM 전송 (성공 여부 반환)"""
+    try:
+        import os
+        import requests
+        token = ''
+        for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN'):
+            if (os.getenv(k) or '').strip():
+                token = os.getenv(k).strip()
+                break
+        if not token:
+            token = str(db.get_setting('discord_token', '') or '').strip()
+        if not token or not str(user_id).isdigit():
+            return False
+        r = requests.post(f'https://discord.com/api/v10/users/{user_id}/channels',
+                          headers={'Authorization': f'Bot {token}'}, timeout=15)
+        if r.status_code != 200:
+            return False
+        cid = r.json().get('id')
+        if not cid:
+            return False
+        r2 = requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                           headers={'Authorization': f'Bot {token}',
+                                    'Content-Type': 'application/json'},
+                           json={'embeds': [embed]}, timeout=15)
+        return r2.status_code in (200, 201)
+    except Exception as e:
+        logger.warning(f"[DM] 실패 {user_id}: {e}")
+        return False
+
+@app.route('/api/users/<user_id>/ban', methods=['POST'])
+@login_required
+def api_ban_user(user_id):
+    """유저 차단 (days=0 → 영구)"""
+    _ensure_ban_schema()
+    data = request.json or {}
+    reason = str(data.get('reason') or '').strip()[:200]
+    try:
+        days = int(data.get('days') or 0)
+    except (TypeError, ValueError):
+        days = 0
+    until = ''
+    if days > 0:
+        from datetime import datetime, timedelta
+        until = (datetime.utcnow() + timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
+    try:
+        conn = db.get_conn()
+        conn.execute("UPDATE users SET banned = 1, ban_reason = ?, banned_until = ? WHERE user_id = ?",
+                     (reason, until, str(user_id)))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error(f"[BAN] 실패: {e}")
+        return jsonify({'error': str(e)}), 500
+    return jsonify({'success': True, 'banned': True, 'until': until or '영구',
+                    'message': f"{user_id} 차단 완료 ({'영구' if not until else until + ' 까지'})"})
+
+@app.route('/api/users/<user_id>/ban', methods=['DELETE'])
+@login_required
+def api_unban_user(user_id):
+    _ensure_ban_schema()
+    try:
+        conn = db.get_conn()
+        conn.execute("UPDATE users SET banned = 0, ban_reason = '', banned_until = '' WHERE user_id = ?",
+                     (str(user_id),))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    return jsonify({'success': True, 'message': f"{user_id} 차단 해제"})
+
+@app.route('/api/banned-users', methods=['GET'])
+@login_required
+def api_banned_users():
+    _ensure_ban_schema()
+    rows = []
+    try:
+        conn = db.get_conn()
+        for r in conn.execute("SELECT user_id, username, balance, ban_reason, banned_until "
+                              "FROM users WHERE COALESCE(banned,0) = 1 ORDER BY user_id LIMIT 200"):
+            rows.append({'user_id': r[0], 'username': r[1], 'balance': r[2],
+                         'reason': r[3] or '', 'until': r[4] or ''})
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[BAN] 목록 조회 실패: {e}")
+    return jsonify({'users': rows, 'count': len(rows)})
+
+@app.route('/api/notify/early-access', methods=['POST'])
+@login_required
+def api_notify_early_access():
+    """신상품 선공개 알림 — 지정 등급 이상 유저에게 DM 발송"""
+    _ensure_ban_schema()
+    data = request.json or {}
+    try:
+        pid = int(data.get('product_id') or 0)
+    except (TypeError, ValueError):
+        return jsonify({'error': '상품 ID가 필요합니다.'}), 400
+    try:
+        min_tier = int(data.get('min_tier') or 4)
+    except (TypeError, ValueError):
+        min_tier = 4
+    min_tier = max(1, min(5, min_tier))
+    conn = db.get_conn()
+    row = conn.execute("SELECT id, name, price FROM products WHERE id = ?", (pid,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'error': '상품을 찾을 수 없습니다.'}), 404
+    name, price = row[1], int(row[2] or 0)
+    threshold, tier_name = 0, f'{min_tier}단계'
+    for t in db.get_tier_config():
+        if t['tier'] == min_tier:
+            threshold = int(t['amount'])
+            tier_name = t['name']
+    targets = []
+    try:
+        for r in conn.execute("SELECT user_id FROM users WHERE COALESCE(banned,0) = 0"):
+            uid = str(r[0])
+            try:
+                if threshold > 0 and int(db.get_purchase_total(uid)) >= threshold:
+                    targets.append(uid)
+            except Exception:
+                continue
+    except Exception as e:
+        logger.warning(f"[EARLY] 대상 조회 실패: {e}")
+    conn.close()
+    targets = targets[:60]
+    sent = 0
+    for uid in targets:
+        if _dm_embed(uid, {
+            'title': '✨ 신상품 선공개',
+            'description': f"**{name}**\n가격: `{price:,}P`\n\n{tier_name} 등급 회원님께 먼저 공개합니다.",
+            'color': 0x8B5CF6,
+            'footer': {'text': 'APEX 로블쿠키 · 선공개 알림'},
+        }):
+            sent += 1
+        import time
+        time.sleep(0.35)
+    try:
+        db.log_action('early_access', {'product': name, 'min_tier': min_tier,
+                                       'targets': len(targets), 'sent': sent})
+    except Exception:
+        pass
+    return jsonify({'success': True, 'targets': len(targets), 'sent': sent,
+                    'message': f"선공개 알림 발송: {sent}/{len(targets)}명"})
+
 # --- Coupons (쿠폰/할인 이벤트) ---
 @app.route('/api/coupons', methods=['GET'])
 @login_required

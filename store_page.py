@@ -88,6 +88,43 @@ def _uid():
     return session.get('store_uid')
 
 
+def _ban_state(uid):
+    """차단 상태 확인 → None(정상) 또는 {'reason','until'}"""
+    try:
+        conn = db.get_conn()
+        r = conn.execute("SELECT COALESCE(banned,0) AS b, ban_reason, banned_until "
+                         "FROM users WHERE user_id = ?", (str(uid),)).fetchone()
+        conn.close()
+        if not r:
+            return None
+        if not int(r['b'] or 0):
+            return None
+        until = str(r['banned_until'] or '').strip()
+        if until:
+            try:
+                if datetime.strptime(until[:19], '%Y-%m-%d %H:%M:%S') < datetime.utcnow():
+                    return None          # 기간 만료 → 자동 해제 취급
+            except Exception:
+                pass
+        return {'reason': str(r['ban_reason'] or '').strip(), 'until': until}
+    except Exception:
+        return None
+
+
+BAN_HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>이용 제한</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#05070c;color:#eef3f9;
+font-family:'IBM Plex Sans KR',system-ui,sans-serif;padding:20px}
+.box{max-width:420px;width:100%;border:1px solid rgba(239,68,68,.35);border-radius:18px;padding:26px;
+background:linear-gradient(180deg,rgba(28,16,20,.95),rgba(12,10,14,.96));text-align:center}
+h1{margin:0 0 8px;font-size:19px}p{color:#8b98ac;font-size:13px;line-height:1.7;margin:6px 0}
+b{color:#ffbcbc}a{color:#3ad6a5;text-decoration:none;font-weight:800;font-size:13px}</style></head>
+<body><div class="box"><h1>🚫 이용이 제한된 계정입니다</h1>
+<p>사유: <b>__REASON__</b></p><p>해제: <b>__UNTIL__</b></p>
+<p>문의는 디스코드 채널로 부탁드립니다.</p>
+<p style="margin-top:16px"><a href="/store/logout">로그아웃</a></p></div></body></html>"""
+
+
 def login_required(fn):
     @wraps(fn)
     def _w(*a, **kw):
@@ -95,6 +132,13 @@ def login_required(fn):
             if request.path.startswith('/store/api'):
                 return jsonify({'ok': False, 'error': 'login_required'}), 401
             return redirect(url_for('store.page_login'))
+        ban = _ban_state(_uid())
+        if ban:
+            if request.path.startswith('/store/api'):
+                return jsonify({'ok': False, 'error': 'banned', 'reason': ban['reason'],
+                                'until': ban['until']}), 403
+            return (BAN_HTML.replace('__REASON__', ban['reason'] or '운영 정책 위반')
+                            .replace('__UNTIL__', ban['until'] or '영구')), 403
         return fn(*a, **kw)
     return _w
 
@@ -435,6 +479,11 @@ def tiers_page():
 @BP.route('/stock')
 def stock_page():
     me = _me()
+    if me:
+        _ban = _ban_state(me.get('user_id'))
+        if _ban:
+            return (BAN_HTML.replace('__REASON__', _ban['reason'] or '운영 정책 위반')
+                            .replace('__UNTIL__', _ban['until'] or '영구')), 403
     prods, mine = [], []
     try:
         conn = db.get_conn()
