@@ -2062,5 +2062,106 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 });
 </script>
+<style id="apex-admin-ultra">
+/* ===== 관리자 패널 프리미엄 레이어 ===== */
+:root{
+  --adm-bg:#070a10; --adm-panel:#0f141d; --adm-panel2:#131a25;
+  --adm-line:rgba(148,163,184,.15); --adm-txt:#eef3f9; --adm-muted:#8b98ac;
+  --adm-mint:#3ad6a5; --adm-violet:#8b5cf6; --adm-gold:#e6b64a;
+}
+html,body{
+  background:
+    radial-gradient(900px 500px at 8% -8%,rgba(139,92,246,.10),transparent 62%),
+    radial-gradient(760px 460px at 96% 0%,rgba(58,214,165,.09),transparent 60%),
+    var(--adm-bg)!important;
+  color:var(--adm-txt)!important;
+}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(58,214,165,.45)}
+
+/* 사이드바 */
+.sidebar{
+  background:linear-gradient(180deg,#0b0f17,#070a10)!important;
+  border-right:1px solid var(--adm-line)!important;
+}
+.sidebar a{
+  border-radius:11px!important;font-weight:700;transition:background .18s,color .18s,transform .18s;
+  position:relative;
+}
+.sidebar a:hover{background:rgba(139,92,246,.10)!important;color:#c4b5fd!important;transform:translateX(2px)}
+.sidebar a.active,.sidebar a[class*="active"]{
+  background:linear-gradient(90deg,rgba(58,214,165,.16),rgba(58,214,165,.03))!important;
+  color:var(--adm-mint)!important;box-shadow:inset 3px 0 0 var(--adm-mint);
+}
+
+/* 카드 */
+.card{
+  background:linear-gradient(180deg,var(--adm-panel2),var(--adm-panel))!important;
+  border:1px solid var(--adm-line)!important;border-radius:18px!important;
+  box-shadow:0 24px 60px -44px rgba(0,0,0,.95)!important;
+  transition:border-color .22s ease,transform .22s ease,box-shadow .22s ease;
+  animation:admUp .45s cubic-bezier(.2,.7,.3,1) both;
+}
+.card:hover{border-color:rgba(58,214,165,.28)!important;transform:translateY(-2px)}
+@keyframes admUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 탭 전환 */
+.tab-content{animation:admFade .32s cubic-bezier(.2,.7,.3,1)}
+@keyframes admFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 표 */
+table{border-collapse:separate!important;border-spacing:0}
+thead th{
+  background:rgba(255,255,255,.04)!important;color:var(--adm-muted)!important;
+  font-size:11px!important;font-weight:800!important;letter-spacing:.05em;text-transform:uppercase;
+  padding:11px 12px!important;border-bottom:1px solid var(--adm-line)!important;
+}
+tbody td{padding:11px 12px!important;border-bottom:1px solid rgba(148,163,184,.07)!important}
+tbody tr{transition:background .16s}
+tbody tr:hover{background:rgba(139,92,246,.06)!important}
+tbody tr:last-child td{border-bottom:0!important}
+
+/* 버튼 */
+.btn{border-radius:12px!important;font-weight:800!important;font-size:13px!important;
+  padding:9px 15px!important;transition:transform .16s,filter .16s,box-shadow .2s!important}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.07)}
+.btn:active{transform:translateY(0) scale(.985)}
+.btn-primary{background:linear-gradient(135deg,#3ad6a5,#22b98a)!important;color:#03271c!important}
+.btn-success{background:linear-gradient(135deg,#34d399,#10b981)!important;color:#04241a!important}
+.btn-danger{background:rgba(239,68,68,.13)!important;color:#ff9c9c!important;border:1px solid rgba(239,68,68,.3)!important}
+.btn-warning{background:rgba(230,182,74,.13)!important;color:#f3d189!important;border:1px solid rgba(230,182,74,.32)!important}
+.btn-secondary,.btn-info{background:rgba(255,255,255,.05)!important;color:var(--adm-txt)!important;border:1px solid var(--adm-line)!important}
+.btn-sm{padding:7px 11px!important;font-size:12px!important;border-radius:10px!important}
+
+/* 입력 */
+input,select,textarea{
+  background:#0a0f16!important;border:1px solid var(--adm-line)!important;border-radius:11px!important;
+  color:var(--adm-txt)!important;padding:9px 12px!important;font-size:13px!important;
+  transition:border-color .16s,box-shadow .16s;
+}
+input:focus,select:focus,textarea:focus{
+  outline:none!important;border-color:rgba(139,92,246,.55)!important;
+  box-shadow:0 0 0 3px rgba(139,92,246,.14)!important;
+}
+label{color:var(--adm-muted);font-size:12.5px;font-weight:700}
+
+/* KPI/인사이트 */
+.apexKpi{background:linear-gradient(180deg,#141b26,#0f141d)!important;border-color:var(--adm-line)!important;
+  transition:transform .2s,border-color .2s}
+.apexKpi:hover{transform:translateY(-3px);border-color:rgba(139,92,246,.35)!important}
+.apexKpi .v{color:#fff}
+.apexBox{background:linear-gradient(180deg,#111823,#0d121a)!important;border-color:var(--adm-line)!important}
+
+/* 배지 */
+.pill,.badge{border-radius:99px;font-weight:800}
+@media (prefers-reduced-motion: reduce){
+  .card,.tab-content{animation:none!important}
+}
+@media (max-width:820px){
+  .card{border-radius:14px!important;padding:14px!important}
+  .sidebar a{font-size:12.5px!important}
+}
+</style>
 </body>
 </html>
