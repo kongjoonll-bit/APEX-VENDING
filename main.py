@@ -1841,6 +1841,38 @@ def api_deduct_points(user_id):
     new_balance = db.get_balance(user_id)
     return jsonify({'success': True, 'balance': new_balance})
 
+# --- 세션/시크릿 키 고정 (재배포·프로세스 재시작에도 관리자 로그인 유지) ---
+def _bootstrap_secret_key():
+    try:
+        import os as _os
+        import secrets as _secrets
+        from datetime import timedelta as _td
+        key = (_os.getenv('SECRET_KEY') or _os.getenv('FLASK_SECRET_KEY') or '').strip()
+        if not key:
+            try:
+                key = str(db.get_setting('web_secret_key', '') or '').strip()
+            except Exception:
+                key = ''
+        if not key or len(key) < 24:
+            key = _secrets.token_urlsafe(48)
+            try:
+                db.set_setting('web_secret_key', key)
+            except Exception:
+                pass
+        app.secret_key = key
+        app.config['SECRET_KEY'] = key
+        app.config['PERMANENT_SESSION_LIFETIME'] = _td(days=30)
+        app.config['SESSION_REFRESH_EACH_REQUEST'] = True
+        app.config['SESSION_COOKIE_HTTPONLY'] = True
+        app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    except Exception as _e:
+        logger.warning(f"[SESSION] 시크릿 키 고정 실패: {_e}")
+
+try:
+    _bootstrap_secret_key()
+except Exception:
+    pass
+
 # --- Users: 차단 / 선공개 알림 ---
 def _ensure_ban_schema():
     """users 테이블에 차단 관련 컬럼 보장 (멱등)"""
