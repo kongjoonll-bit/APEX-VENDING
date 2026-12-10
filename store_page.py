@@ -382,12 +382,176 @@ def me_page():
         next_tier = db.get_next_tier(_uid()) if hasattr(db, 'get_next_tier') else None
     except Exception:
         next_tier = None
+    total_spent, pct = 0, 0
+    try:
+        total_spent = int(db.get_purchase_total(str(_uid())) or 0)
+    except Exception:
+        total_spent = 0
+    if next_tier:
+        base = int((tier or {}).get('amount') or 0)
+        goal = int(next_tier.get('amount') or 0)
+        pct = 0 if goal <= base else max(0, min(100, int((total_spent - base) * 100 / (goal - base))))
+    elif tier:
+        pct = 100
     return render_template_string(
         TEMPLATE, page='me', me=me, products=[], cats=[], rate=0, orders=orders,
         deliveries=deliveries, charges=charges, fmt=_fmt, csrf=_csrf(), base=_base_url(),
         err=request.args.get('err'), ok=request.args.get('ok'), reviews=[],
-        tier=tier, tiers=tiers, next_tier=next_tier,
+        tier=tier, tiers=tiers, next_tier=next_tier, total_spent=total_spent, pct=pct,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+# ============ 등급 안내 ============
+@BP.route('/tiers')
+def tiers_page():
+    me = _me()
+    tiers, my_tier, my_next, total, enabled = [], None, None, 0, False
+    try:
+        tiers = db.get_tier_config() or []
+        enabled = str(db.get_setting('tier_enabled', 'false') or '').strip().lower() == 'true'
+        if me:
+            uid = str(me.get('user_id'))
+            total = int(db.get_purchase_total(uid) or 0)
+            my_tier = db.get_user_tier(uid)
+            my_next = db.get_next_tier(uid)
+    except Exception as ex:
+        logger.warning(f"[store] tiers load fail: {ex}")
+    # 진행률 계산 (현재 등급 기준선 → 다음 등급)
+    pct = 0
+    if my_next:
+        base = int((my_tier or {}).get('amount') or 0)
+        goal = int(my_next.get('amount') or 0)
+        pct = 0 if goal <= base else max(0, min(100, int((total - base) * 100 / (goal - base))))
+    elif my_tier:
+        pct = 100
+    return render_template_string(
+        TEMPLATE, page='tiers', me=me, products=[], cats=[], rate=0, reviews=[],
+        tiers=tiers, my_tier=my_tier, my_next=my_next, total=total,
+        pct=pct, tier_enabled=enabled,
+        fmt=_fmt, csrf=_csrf(), base=_base_url(), err=None, ok=None,
+        orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+# ============ 재고 요청 (봇 stock_requests 테이블 호환) ============
+@BP.route('/stock')
+def stock_page():
+    me = _me()
+    prods, mine = [], []
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT id, name, price, COALESCE(stock,0) AS stock FROM products "
+                  "ORDER BY COALESCE(stock,0) ASC, price ASC")
+        prods = [dict(r) for r in c.fetchall()]
+        if me:
+            c.execute("SELECT id, content, product_hint, status, created_at, handled_at "
+                      "FROM stock_requests WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+                      (str(me.get('user_id')),))
+            mine = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] stock page load fail: {ex}")
+    has_open = any(str(r.get('status')) == 'open' for r in mine)
+    return render_template_string(
+        TEMPLATE, page='stock', me=me, products=prods, cats=[], rate=0, reviews=[],
+        my_requests=mine, has_open=has_open,
+        fmt=_fmt, csrf=_csrf(), base=_base_url(),
+        err=request.args.get('err'), ok=request.args.get('ok'),
+        orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/stock', methods=['POST'])
+@login_required
+def do_stock_request():
+    if not _check_csrf():
+        return redirect('/store/stock?err=csrf')
+    if not _rate('stock:' + _ip(), 6, 300):
+        return redirect('/store/stock?err=rate')
+    me = _me()
+    uid = str((me or {}).get('user_id') or _uid())
+    uname = str((me or {}).get('username') or 'user')
+    note = (request.form.get('note') or '').strip()[:120]
+    try:
+        pid = int(request.form.get('product_id') or 0)
+        qty = max(1, min(10, int(request.form.get('qty') or 1)))
+    except Exception:
+        return redirect('/store/stock?err=bad')
+    name, price = '', 0
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        open_n = 0
+        c.execute("SELECT COUNT(*) AS n FROM stock_requests WHERE user_id = ? AND status = 'open'", (uid,))
+        open_n = int(c.fetchone()['n'] or 0)
+        if open_n >= 1:
+            conn.close()
+            return redirect('/store/stock?err=one')
+        c.execute("SELECT name, price FROM products WHERE id = ?", (pid,))
+        row = c.fetchone()
+        if not row:
+            conn.close()
+            return redirect('/store/stock?err=bad')
+        name = str(row['name'])
+        price = int(row['price'] or 0)
+        need = price * qty
+        bal = int((me or {}).get('balance') or 0)
+        if need > bal:
+            conn.close()
+            return redirect('/store/stock?err=point')
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] stock check fail: {ex}")
+        return redirect('/store/stock?err=bad')
+    content = f"[웹] {name} x{qty}" + (f" · {note}" if note else "")
+    rid = None
+    try:
+        rid = db.create_stock_request(uid, uname, content, product_hint=name)
+    except Exception as ex:
+        logger.warning(f"[store] stock insert fail: {ex}")
+        return redirect('/store/stock?err=db')
+    # 관리자 채널 알림 (봇 미개입 · REST)
+    try:
+        cid = ''
+        for k in ('admin_channel_id', 'stock_request_channel_id'):
+            try:
+                cid = str(db.get_setting(k, '') or '').strip()
+            except Exception:
+                cid = ''
+            if cid.isdigit():
+                break
+        if cid.isdigit():
+            _discord_post(cid, embed={
+                'title': '📦 재고 요청 (웹)',
+                'description': f"**{name}** × {qty}\n요청자: `{uname}` (`{uid}`)",
+                'color': 0x3ad6a5,
+                'footer': {'text': f"request #{rid}"},
+            })
+    except Exception:
+        pass
+    return redirect('/store/stock?ok=1')
+
+
+@BP.route('/stock/cancel', methods=['POST'])
+@login_required
+def do_stock_cancel():
+    if not _check_csrf():
+        return redirect('/store/stock?err=csrf')
+    me = _me()
+    uid = str((me or {}).get('user_id') or _uid())
+    try:
+        rid = int(request.form.get('id') or 0)
+    except Exception:
+        return redirect('/store/stock?err=bad')
+    try:
+        conn = db.get_conn()
+        conn.execute("UPDATE stock_requests SET status = 'cancelled', handled_at = CURRENT_TIMESTAMP "
+                     "WHERE id = ? AND user_id = ? AND status = 'open'", (rid, uid))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] stock cancel fail: {ex}")
+        return redirect('/store/stock?err=db')
+    return redirect('/store/stock?ok=cancel')
+
 
 @BP.route('/reviews')
 def reviews_page():

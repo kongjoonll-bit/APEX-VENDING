@@ -148,7 +148,7 @@ window.addEventListener('load', function(){
       <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
-  <div class="nav-links"><a href="/store">상품</a><a href="/store/reviews">후기</a>
+  <div class="nav-links"><a href="/store">상품</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a>
     {% if me %}<a href="/store/cart">장바구니</a><a href="/store/me">내 정보</a>{% endif %}</div>
   <div class="spacer"></div>
   {% if me %}
@@ -417,7 +417,8 @@ window.addEventListener('load', function(){
     </div>
   </div>
 
-  <div class="sec-head"><div><h2>내 등급</h2><p>누적 구매 금액 기준</p></div></div>
+  <div class="sec-head"><div><h2>내 등급</h2><p>누적 구매 금액 기준</p></div>
+    <a class="btn btn-ghost" href="/store/tiers">등급 안내</a></div>
   <div class="box">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
       <div>
@@ -430,6 +431,19 @@ window.addEventListener('load', function(){
       </div>
       {% if tier %}<span class="chip" style="font-size:11.5px">🎖 {{ tier.discount }}% 할인 적용중</span>{% endif %}
     </div>
+
+    <div style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#8b96a8;margin-bottom:6px">
+        <span>누적 결제 <b style="color:#eef3f9">{{ fmt(total_spent) }}</b> P</span>
+        <span>{% if next_tier %}달성률 {{ pct }}%{% elif tier %}MAX{% endif %}</span>
+      </div>
+      <div style="height:9px;border-radius:99px;background:rgba(148,163,184,.15);overflow:hidden">
+        <i style="display:block;height:100%;width:{{ pct }}%;border-radius:99px;
+           background:linear-gradient(90deg,#8b5cf6,#3ad6a5 58%,#22d3ee);
+           box-shadow:0 0 16px rgba(58,214,165,.5);transition:width 1.1s cubic-bezier(.2,.8,.25,1)"></i>
+      </div>
+    </div>
+
     <div style="height:1px;background:rgba(148,163,184,.12);margin:14px 0"></div>
     <table><thead><tr><th>등급</th><th>기준 누적</th><th>할인</th></tr></thead><tbody>
       {% for t in tiers %}
@@ -569,6 +583,251 @@ window.addEventListener('load', function(){
       </form>
     </div>
   </div>
+  {% endif %}
+{% endif %}
+
+{% if page == 'tiers' %}
+  <style>
+  .tr-hero{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;padding:22px;
+    background:linear-gradient(135deg,rgba(139,92,246,.15),rgba(58,214,165,.10) 58%,rgba(12,16,23,.94))}
+  .tr-hero:before{content:'';position:absolute;width:380px;height:380px;right:-130px;top:-170px;border-radius:50%;
+    background:radial-gradient(circle,rgba(58,214,165,.30),transparent 66%);filter:blur(34px);
+    animation:trFloat 13s ease-in-out infinite alternate;pointer-events:none}
+  @keyframes trFloat{to{transform:translate3d(-26px,24px,0) scale(1.14)}}
+  .tr-prog{height:10px;border-radius:99px;background:rgba(148,163,184,.15);overflow:hidden;position:relative}
+  .tr-prog i{display:block;height:100%;border-radius:99px;width:0;
+    background:linear-gradient(90deg,#8b5cf6,#3ad6a5 58%,#22d3ee);
+    box-shadow:0 0 20px rgba(58,214,165,.55);transition:width 1.3s cubic-bezier(.2,.8,.25,1)}
+  .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:14px;margin-top:18px}
+  .tr-card{position:relative;border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px;overflow:hidden;
+    background:linear-gradient(180deg,rgba(22,27,37,.94),rgba(12,16,23,.96));
+    transition:transform .3s cubic-bezier(.2,.8,.25,1),border-color .3s,box-shadow .3s}
+  .tr-card:hover{transform:translateY(-6px);border-color:rgba(58,214,165,.4);
+    box-shadow:0 32px 62px -42px rgba(0,0,0,.95)}
+  .tr-card .tr-top{position:absolute;left:0;right:0;top:0;height:3px}
+  .tr-card.cur{border-color:rgba(58,214,165,.55);box-shadow:0 0 0 1px rgba(58,214,165,.25) inset}
+  .tr-card .tr-disc{font-size:34px;font-weight:900;letter-spacing:-.05em;line-height:1}
+  .tr-card ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:5px}
+  .tr-card li{font-size:11.7px;color:var(--muted);display:flex;gap:7px;align-items:flex-start;line-height:1.5}
+  .tr-card li b{color:var(--txt);font-weight:800}
+  .tr-ribbon{position:absolute;top:12px;right:-30px;transform:rotate(38deg);background:linear-gradient(90deg,#3ad6a5,#22d3ee);
+    color:#03271c;font-size:10px;font-weight:900;padding:4px 34px;letter-spacing:.04em}
+  @media(max-width:640px){.tr-grid{grid-template-columns:1fr 1fr;gap:10px}
+    .tr-card{padding:14px}.tr-card .tr-disc{font-size:26px}}
+  </style>
+
+  <div class="sec-head" style="margin-top:6px">
+    <div><h2>등급 안내</h2><p>누적 결제 금액 기준 · 결제 시 할인 자동 적용</p></div>
+    {% if me %}<a class="btn btn-primary" href="/store">상품 보러가기</a>{% endif %}
+  </div>
+
+  {% if me %}
+  <div class="tr-hero">
+    <div style="position:relative;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end">
+      <div>
+        <div style="font-size:11px;letter-spacing:.16em;font-weight:900;color:var(--muted)">MY TIER</div>
+        <div style="font-size:31px;font-weight:900;letter-spacing:-.045em;margin-top:2px">
+          {% if my_tier %}{{ my_tier.name }}{% else %}등급 없음{% endif %}
+          {% if my_tier %}<span style="font-size:13px;font-weight:900;color:#7ff0bb;margin-left:8px">{{ my_tier.discount }}% 할인</span>{% endif %}
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:5px">
+          누적 결제 <b style="color:var(--txt)">{{ fmt(total) }}</b> P
+          {% if my_next %} · 다음 <b style="color:#c4b5fd">{{ my_next.name }}</b>까지
+          <b style="color:#fff">{{ fmt(my_next.remaining) }}</b> P{% elif my_tier %} · <b style="color:#7ff0bb">최고 등급</b>{% endif %}
+        </div>
+      </div>
+      <div style="text-align:right;font-size:11.5px;color:var(--muted)">
+        {% if my_next %}달성률 <b style="color:#7ff0bb;font-size:15px">{{ pct }}%</b>{% endif %}
+      </div>
+    </div>
+    <div class="tr-prog" style="margin-top:16px">
+      <i id="trBar" data-pct="{{ pct }}"></i>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:7px">
+      <span>{% if my_tier %}{{ my_tier.name }} · {{ fmt(my_tier.amount) }}P{% else %}0P{% endif %}</span>
+      <span>{% if my_next %}{{ my_next.name }} · {{ fmt(my_next.amount) }}P{% else %}MAX{% endif %}</span>
+    </div>
+  </div>
+  {% else %}
+  <div class="box" style="text-align:center;padding:22px">
+    <div style="font-weight:800;margin-bottom:4px">로그인하면 내 등급과 다음 등급까지 남은 금액을 볼 수 있어요</div>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">누적 결제 금액이 쌓이면 자동으로 등급이 올라갑니다.</div>
+    <a class="btn btn-primary" href="/store/login">로그인</a>
+  </div>
+  {% endif %}
+  {% set pal = ['#9aa4b2', '#60a5fa', '#e6b64a', '#a78bfa', '#3ad6a5'] %}
+  <div class="tr-grid">
+    {% for t in tiers %}
+    {% set col = pal[loop.index0 % 5] %}
+    {% set is_cur = my_tier and (my_tier.tier == t.tier) %}
+    <div class="tr-card {% if is_cur %}cur{% endif %}">
+      <span class="tr-top" style="background:linear-gradient(90deg,{{ col }},transparent)"></span>
+      {% if is_cur %}<span class="tr-ribbon">MY</span>{% endif %}
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div>
+          <div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:{{ col }}">TIER {{ t.tier }}</div>
+          <div style="font-size:19px;font-weight:900;letter-spacing:-.03em;margin-top:3px">{{ t.name }}</div>
+        </div>
+        <div class="tr-disc" style="color:{{ col }}">{{ t.discount }}<span style="font-size:15px">%</span></div>
+      </div>
+      <div style="margin-top:9px;font-size:12px;color:var(--muted)">
+        누적 결제 <b style="color:var(--txt)">{{ fmt(t.amount) }}</b> P 이상
+      </div>
+      <ul>
+        <li><span style="color:{{ col }}">✓</span><span>결제 시 <b>{{ t.discount }}% 자동 할인</b></span></li>
+        <li><span style="color:{{ col }}">✓</span><span>디스코드 <b>전용 등급 역할</b></span></li>
+        {% if t.discount >= 1 %}<li><span style="color:{{ col }}">✓</span><span>재고 요청 <b>우선 처리</b></span></li>{% endif %}
+        {% if t.discount >= 5 %}<li><span style="color:{{ col }}">✓</span><span>신상품 <b>선공개 알림</b></span></li>{% endif %}
+        {% if t.discount >= 10 %}<li><span style="color:{{ col }}">✓</span><span>1:1 <b>전담 지원</b></span></li>{% endif %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="box" style="margin-top:16px">
+    <h3 style="margin:0 0 9px;font-size:13.5px;font-weight:800">이용 안내</h3>
+    <ul style="margin:0;padding-left:16px;color:var(--muted);font-size:12px;line-height:1.85">
+      <li>등급은 <b style="color:var(--txt)">누적 결제 금액</b> 기준이며, 결제가 완료되면 즉시 반영됩니다.</li>
+      <li>할인은 <b style="color:var(--txt)">결제 금액에서 자동 차감</b>되며, 포인트 잔액과 별도로 적용됩니다.</li>
+      <li>등급은 <b style="color:var(--txt)">영구 유지</b>됩니다. (누적 기준, 하락 없음)</li>
+      <li>디스코드 역할은 등급 달성 시 자동 지급되며, 사이트와 동일한 계정 기준입니다.</li>
+    </ul>
+  </div>
+
+  <script>
+  (function(){
+    var bar=document.getElementById('trBar');
+    if(!bar) return;
+    var to=Math.max(0,Math.min(100,parseInt(bar.getAttribute('data-pct')||'0',10)||0));
+    setTimeout(function(){ bar.style.width=to+'%'; }, 180);
+  })();
+  </script>
+
+{% endif %}
+
+{% if page == 'stock' %}
+  {% set st_err = {'csrf':'보안 토큰이 만료되었습니다. 새로고침 후 다시 시도해 주세요.',
+                   'rate':'요청이 너무 많습니다. 5분 후 다시 시도해 주세요.',
+                   'one':'이미 처리 대기 중인 재고 요청이 있습니다. 취소 후 다시 신청해 주세요.',
+                   'point':'보유 포인트가 부족합니다. 충전 후 신청해 주세요.',
+                   'bad':'입력값이 올바르지 않습니다.',
+                   'db':'저장 중 오류가 발생했습니다.'} %}
+  <div class="sec-head" style="margin-top:6px">
+    <div><h2>재고 요청</h2><p>품절 상품 입고 요청 · 1인 1건 · 입고 시 자동 처리</p></div>
+  </div>
+
+  {% if err %}<div class="box" style="border-color:rgba(239,68,68,.45);color:#ffbcbc;margin-bottom:12px;font-weight:800;font-size:13px">⚠ {{ st_err.get(err, err) }}</div>{% endif %}
+  {% if ok %}<div class="box" style="border-color:rgba(58,214,165,.45);color:#bff7e2;margin-bottom:12px;font-weight:800;font-size:13px">✓ {% if ok == 'cancel' %}요청을 취소했습니다.{% else %}재고 요청이 접수되었습니다. 입고되면 안내드립니다.{% endif %}</div>{% endif %}
+
+  {% if not me %}
+    <div class="box" style="text-align:center;padding:30px">
+      <div style="font-size:15px;font-weight:800;margin-bottom:8px">로그인 후 재고를 요청할 수 있습니다</div>
+      <p style="color:var(--muted);font-size:12.5px;margin:0 0 14px">디스코드 연동 시 입고 알림을 DM으로 받을 수 있습니다.</p>
+      <a class="btn btn-primary" href="/store/login">로그인</a>
+    </div>
+  {% else %}
+  <div class="grid" style="grid-template-columns:1.15fr .85fr;align-items:start">
+    <div class="box">
+      <h3 style="margin:0 0 12px;font-size:14.5px;font-weight:800">요청 작성</h3>
+      {% if has_open %}
+        <div style="color:#f3d189;font-size:12.5px;font-weight:800;line-height:1.6">
+          처리 대기 중인 요청이 1건 있습니다.<br>
+          <span style="color:var(--muted);font-weight:600">아래 목록에서 취소하면 새로 신청할 수 있습니다.</span>
+        </div>
+      {% else %}
+      <form method="post" action="/store/stock" id="stForm" style="display:grid;gap:10px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div>
+          <label>상품</label>
+          <select name="product_id" id="stProd" required>
+            {% for p in products %}
+            <option value="{{ p.id }}" data-price="{{ p.price or 0 }}" data-stock="{{ p.stock or 0 }}">
+              {{ p.name }}{% if p.stock %} · 재고 {{ p.stock }}{% else %} · 품절{% endif %} · {{ fmt(p.price) }}P
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="display:flex;gap:10px">
+          <div style="flex:0 0 130px">
+            <label>수량 (1~10)</label>
+            <input type="number" name="qty" id="stQty" value="1" min="1" max="10" step="1">
+          </div>
+          <div style="flex:1">
+            <label>메모 (선택)</label>
+            <input name="note" maxlength="120" placeholder="예: 3만 로벅 이상만">
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+                    border-top:1px solid var(--line);padding-top:11px">
+          <div style="font-size:12.5px;color:var(--muted)">
+            예상 금액 <b id="stNeed" style="color:var(--txt);font-size:15px">0</b> P
+            <span style="opacity:.6">/ 보유 <b style="color:var(--mint)">{{ fmt(me.balance) }}</b> P</span>
+          </div>
+          <button class="btn btn-primary" id="stSubmit">요청하기</button>
+        </div>
+        <div id="stWarn" style="display:none;color:#ff9f9f;font-size:12px;font-weight:800">
+          보유 포인트가 부족합니다. 충전 후 신청해 주세요.
+        </div>
+      </form>
+      {% endif %}
+    </div>
+    <div class="box">
+      <h3 style="margin:0 0 12px;font-size:14.5px;font-weight:800">내 요청 <span style="color:var(--muted);font-size:11.5px">최근 20건</span></h3>
+      {% if not my_requests %}
+        <p style="color:var(--muted);font-size:12.5px;margin:0">아직 요청 내역이 없습니다.</p>
+      {% else %}
+      <div style="display:grid;gap:8px">
+        {% for r in my_requests %}
+        {% set st = (r.status or 'open') %}
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;
+                    border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+          <div style="min-width:0">
+            <div style="font-size:12.8px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              {{ r.content }}
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px">#{{ r.id }} · {{ r.created_at }}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;flex:0 0 auto">
+            {% if st == 'open' %}<span class="pill low">대기중</span>
+            {% elif st == 'done' %}<span class="pill ok">완료</span>
+            {% else %}<span class="pill out">취소</span>{% endif %}
+            {% if st == 'open' %}
+            <form method="post" action="/store/stock/cancel" style="margin:0"
+                  onsubmit="return confirm('요청을 취소할까요?')">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="id" value="{{ r.id }}">
+              <button class="btn btn-ghost" style="padding:7px 11px;font-size:11.5px">취소</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    var sel=document.getElementById('stProd'), qty=document.getElementById('stQty');
+    var need=document.getElementById('stNeed'), warn=document.getElementById('stWarn'),
+        sub=document.getElementById('stSubmit');
+    if(!sel||!qty||!need) return;
+    var bal={{ (me.balance or 0)|int }};
+    function upd(){
+      var o=sel.options[sel.selectedIndex];
+      var price=+(o?o.getAttribute('data-price'):0)||0;
+      var q=Math.max(1,Math.min(10,parseInt(qty.value||'1',10)||1));
+      qty.value=q;
+      var t=price*q;
+      need.textContent=t.toLocaleString();
+      var low=t>bal;
+      warn.style.display=low?'block':'none';
+      if(sub){ sub.disabled=low; sub.style.opacity=low?'.45':'1'; }
+    }
+    sel.addEventListener('change',upd); qty.addEventListener('input',upd); upd();
+  })();
+  </script>
   {% endif %}
 {% endif %}
 
@@ -1195,6 +1454,7 @@ h2::after{
 /* 모바일 & 접근성 */
 @media (max-width:640px){
   .grid > *:hover,[class*="grid"] > *:hover{transform:none}
+  .grid[style*="1.15fr"]{grid-template-columns:1fr!important}
   body::before,body::after{opacity:.34;filter:blur(60px)}
   #uxCursor{display:none}
 }
