@@ -708,47 +708,57 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
 
 <style id="apex-mobile">
 @media (max-width: 640px){
-  main{padding:16px 12px 92px!important}
+  main{padding:12px 12px 44px!important}
+  /* 상단 메뉴: 2줄 배치 (스크롤 없음) */
+  .nav-in{flex-wrap:wrap;padding:10px 12px!important;gap:8px;align-items:center}
+  .brand{font-size:15px!important}
+  .brand svg{width:22px!important;height:22px!important}
+  .nav-links{order:3;width:100%;display:flex!important;gap:6px;margin:6px 0 0!important;
+    position:static!important;background:transparent!important;border:0!important;
+    padding:0!important;backdrop-filter:none!important}
+  .nav-links a{flex:1 1 0;text-align:center;font-size:11.5px!important;font-weight:800;
+    padding:8px 4px!important;border:1px solid rgba(148,163,184,.16);border-radius:10px;
+    background:rgba(255,255,255,.035);color:#9aa7ba}
+  .nav-links a:active{background:rgba(58,214,165,.14);color:#7ff0bb}
+  .chip{font-size:11px!important;padding:6px 10px!important}
+  .nav-in .btn{padding:8px 11px!important;font-size:11.5px!important}
   /* 상품 2열 */
-  .grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important}
-  .card{padding:9px!important;border-radius:14px!important}
-  .card h3{font-size:12.5px!important;line-height:1.3}
-  .thumb{border-radius:10px!important;aspect-ratio:1/1!important}
-  .thumbArt{font-size:15px!important;padding:0 6px 13px!important;
-    -webkit-text-stroke:1.2px rgba(10,12,20,.9)!important;line-height:1.15}
-  .thumb:after{font-size:7px!important;left:7px;bottom:6px;letter-spacing:.1em}
-  .hit{font-size:7.5px!important;padding:3px 6px!important;top:6px;right:6px}
+  .grid{grid-template-columns:repeat(2,1fr)!important;gap:9px!important}
+  .card{padding:8px!important;border-radius:13px!important}
+  .card h3{font-size:12px!important;line-height:1.32;margin:0}
+  .thumb{border-radius:9px!important;aspect-ratio:1/1!important}
+  .thumbArt{font-size:14.5px!important;padding:0 5px 12px!important;
+    -webkit-text-stroke:1.2px rgba(10,12,20,.9)!important;line-height:1.14}
+  .thumb:after{font-size:6.5px!important;left:6px;bottom:5px;letter-spacing:.08em}
+  .hit{font-size:7px!important;padding:2.5px 5px!important;top:5px;right:5px}
   .desc{display:none!important}
-  .price{margin-top:8px!important;gap:4px!important}
-  .price b{font-size:15.5px!important}
-  .price s{font-size:9.5px!important}
-  .price em{display:none!important}
-  .stk{width:21px!important;height:21px!important;font-size:8.5px!important}
-  .btn.full{padding:9px 8px!important;font-size:11.5px!important;border-radius:10px!important}
-  /* 하단 탭바 (상품 / 후기 / 내 정보) */
-  .nav-links{display:flex!important;position:fixed!important;left:0;right:0;bottom:0;z-index:80;
-    justify-content:space-around;gap:0;margin:0!important;
-    background:rgba(6,9,14,.97);backdrop-filter:blur(16px);border-top:1px solid var(--line);
-    padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-  .nav-links a{flex:1;text-align:center;font-size:11.5px;font-weight:800;padding:9px 4px!important;
-    border-radius:10px;color:#9aa7ba;margin:0 2px}
-  .nav-links a:active,.nav-links a.on{background:rgba(58,214,165,.13);color:#7ff0bb}
+  .prow{margin-top:7px!important}
+  .price b{font-size:15px!important}
+  .stk{width:20px!important;height:20px!important;font-size:8px!important}
+  .btn.full{padding:9px 6px!important;font-size:11px!important;border-radius:9px!important}
+  /* 히어로 비율 */
+  .hero{padding:14px 0 10px!important}
+  .hero h1{font-size:24px!important;line-height:1.12}
+  .hero p{font-size:12.5px!important;line-height:1.55}
+  .sec-head{margin:18px 0 10px!important}
+  .sec-head h2{font-size:15.5px!important}
+  .cats{gap:5px!important;margin-bottom:12px!important}
+  .cat{font-size:10.5px!important;padding:6px 9px!important}
+  .tick{margin-top:16px}
+  .tick-in span{font-size:10.5px!important;animation-play-state:running!important}
+  .tick-in{will-change:transform}
+  .box{padding:13px!important;border-radius:13px!important}
+  #q,#sortSel{font-size:12.5px!important;padding:10px!important}
+  #sortSel{flex:1 1 100%!important}
   .sticky-buy{display:none!important}
-  .hero{padding:18px 0 14px!important}
-  .hero h1{font-size:26px!important}
-  .hero p{font-size:13px!important}
-  .hero .badge{font-size:10.5px;padding:6px 10px}
-  .sec-head h2{font-size:16px!important}
-  .cats{gap:6px!important}
-  .cat{font-size:11px!important;padding:7px 10px!important}
-  .tick-in span{font-size:11px!important}
-  .box{padding:14px!important;border-radius:14px!important}
-  #q{font-size:13px!important}
 }
 @media (max-width: 380px){
-  .thumbArt{font-size:13.5px!important}
-  .card h3{font-size:11.5px!important}
-  .price b{font-size:14.5px!important}
+  .thumbArt{font-size:13px!important}
+  .card h3{font-size:11px!important}
+  .price b{font-size:14px!important}
+}
+@media (prefers-reduced-motion: reduce){
+  .tick-in{animation:marq 100s linear infinite!important}
 }
 </style>
 
