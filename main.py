@@ -967,7 +967,7 @@ def login():
                                 return _render_2fa('인증번호는 10분에 1회만 발송됩니다. 잠시 후 다시 시도해주세요.')
                             code = f"{secrets.randbelow(900000) + 100000}"
                             session['admin_2fa_code'] = code
-                            session['admin_2fa_exp'] = time.time() + 600
+                            session['admin_2fa_exp'] = time.time() + 43200   # 12시간 유지 (새로고침 재인증 방지)
                             _ADMIN_2FA_SENT['at'] = time.time()
                             _site = (db.get_setting('dashboard_url', '') or '').rstrip('/')
                             ok = send_dm_with_file(aid, None, embed_dict={
@@ -2001,6 +2001,62 @@ def api_notify_early_access():
         pass
     return jsonify({'success': True, 'targets': len(targets), 'sent': sent,
                     'message': f"선공개 알림 발송: {sent}/{len(targets)}명"})
+
+# --- 세션 유지 (새로고침/재방문 시 로그아웃 방지) ---
+@app.before_request
+def _keep_session_alive():
+    try:
+        for k in ('store_uid', 'admin_logged_in', 'admin_authed', 'logged_in', 'discord_id'):
+            if session.get(k):
+                session.permanent = True
+                break
+    except Exception:
+        pass
+
+# --- 관리자 후기 작성 (구매로그 미기록) ---
+@app.route('/api/reviews/create', methods=['POST'])
+@login_required
+def api_create_review():
+    data = request.json or {}
+    try:
+        rating = int(data.get('rating') or 5)
+    except (TypeError, ValueError):
+        rating = 5
+    rating = max(1, min(5, rating))
+    username = str(data.get('username') or '구매자').strip()[:24] or '구매자'
+    product = str(data.get('product') or '').strip()[:60]
+    content = str(data.get('content') or '').strip()
+    if len(content) < 5:
+        return jsonify({'error': '후기 내용을 5자 이상 입력하세요.'}), 400
+    try:
+        conn = db.get_conn()
+        conn.execute("""CREATE TABLE IF NOT EXISTS store_reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT DEFAULT '',
+            username TEXT DEFAULT '',
+            product_name TEXT DEFAULT '',
+            rating INTEGER DEFAULT 5,
+            content TEXT DEFAULT '',
+            image BLOB,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""")
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(store_reviews)')]
+        fields = ['username', 'product_name', 'rating', 'content']
+        vals = [username, product, rating, content]
+        if 'user_id' in cols:
+            fields.append('user_id')
+            vals.append(str(data.get('user_id') or 'admin'))
+        if 'is_hidden' in cols:
+            fields.append('is_hidden')
+            vals.append(0)
+        conn.execute("INSERT INTO store_reviews (" + ','.join(fields) + ") VALUES ("
+                     + ','.join(['?'] * len(fields)) + ")", vals)
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error(f"[REVIEW] 작성 실패: {e}")
+        return jsonify({'error': str(e)}), 500
+    return jsonify({'success': True, 'message': f"후기 등록 완료 · {username} / ★{rating}"})
 
 # --- Coupons (쿠폰/할인 이벤트) ---
 @app.route('/api/coupons', methods=['GET'])

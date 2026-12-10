@@ -301,7 +301,7 @@ window.addEventListener('load', function(){
           {% if p.stock <= 0 %}품절{% else %}구매{% endif %}</button>
       </form>
       {% else %}
-      <div class="buy"><a class="btn btn-ghost full" href="/store/auth/google">로그인 후 구매</a></div>
+      <div class="buy"><a class="btn btn-ghost full" href="/store/login">로그인 후 구매</a></div>
       {% endif %}
     </div>
   {% endfor %}
@@ -925,7 +925,7 @@ window.addEventListener('load', function(){
 
 <footer>
   <span>© 2026 APEX VENDING · STORE</span>
-  <span>24/7 자동 배송 · PIN 보호 · Google 로그인</span>
+  <span>24/7 자동 배송 · PIN 보호 · 아이디 로그인</span>
 </footer>
 
 <div class="toast" id="toast"></div>
@@ -960,16 +960,26 @@ if (amt) amt.addEventListener('input', function(){
 });
 (function(){
   var ok = "{{ ok or '' }}", err = "{{ err or '' }}";
+  var qs = new URLSearchParams(location.search);
   if (ok === 'buy') toast('구매 완료 · 배송 페이지에서 PIN을 확인하세요');
   else if (ok === 'charge') toast('충전 신청 완료 · 3분 내 입금해 주세요');
-  if (err) {
+  else if (ok === 'cancel') toast('요청을 취소했습니다');
+  else if (ok) toast('처리되었습니다');
+  if (err && err !== 'point') {
     var m = {amount:'충전 금액을 확인해 주세요 (1,000원 이상)',
              charge:'충전 신청에 실패했습니다',
              stock:'재고가 부족합니다',
-             point:'포인트가 부족합니다 · 먼저 충전해 주세요',
              noprod:'상품을 찾을 수 없습니다',
              order:'주문 생성에 실패했습니다'};
     toast(m[err] || ('오류: ' + err), true);
+  }
+  // 새로고침 시 같은 알림이 반복되지 않도록 주소에서 파라미터 제거
+  if (qs.has('ok') || qs.has('err')) {
+    try {
+      qs.delete('ok'); qs.delete('err');
+      var q = qs.toString();
+      history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    } catch(e){}
   }
 })();
 </script>

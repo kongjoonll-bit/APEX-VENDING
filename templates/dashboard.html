@@ -2253,6 +2253,28 @@ label{color:var(--adm-muted);font-size:12.5px;font-weight:700}
       </div>
 
       <div class="qsec">
+        <h4>✍️ 후기 작성 (관리자)</h4>
+        <div class="row">
+          <input id="qrName" placeholder="닉네임 (예: 로벅사냥꾼)" value="구매자">
+          <input id="qrProduct" placeholder="상품명">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <select id="qrRating">
+            <option value="5">★★★★★</option>
+            <option value="4">★★★★☆</option>
+            <option value="3">★★★☆☆</option>
+            <option value="2">★★☆☆☆</option>
+            <option value="1">★☆☆☆☆</option>
+          </select>
+          <button class="qbtn" type="button" id="qrSend">후기 등록</button>
+        </div>
+        <textarea id="qrContent" placeholder="후기 내용을 입력하세요 (5자 이상)" rows="3"
+          style="width:100%;margin-top:8px;background:#0a0f16;border:1px solid rgba(148,163,184,.18);
+          color:#eef3f9;border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13px;resize:vertical"></textarea>
+        <div style="font-size:11px;color:#8b98ac;margin-top:6px">구매로그·주문 기록에 남지 않는 순수 후기입니다.</div>
+      </div>
+
+      <div class="qsec">
         <h4>📋 차단 목록 <button class="qbtn ghost" type="button" id="qaReload" style="margin-left:auto;padding:6px 10px;font-size:11px">새로고침</button></h4>
         <div id="qaList"><div class="it" style="justify-content:center;color:#8b98ac">불러오는 중…</div></div>
       </div>
@@ -2336,6 +2358,126 @@ label{color:var(--adm-muted);font-size:12.5px;font-weight:700}
   $('qaUnban').onclick=function(){ doUnban(''); };
   $('qaEarly').onclick=doEarly;
   $('qaReload').onclick=loadBanned;
+
+  var qrSend=$('qrSend');
+  if(qrSend){
+    qrSend.onclick=function(){
+      var name=($('qrName').value||'').trim() || '구매자';
+      var prod=($('qrProduct').value||'').trim();
+      var rate=Number($('qrRating').value||5);
+      var body=($('qrContent').value||'').trim();
+      if(body.length<5){ log('<span style="color:#ff9c9c">후기 내용을 5자 이상 입력하세요</span>'); return; }
+      fetch('/api/reviews/create',{
+        method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({username:name, product:prod, rating:rate, content:body})
+      }).then(function(r){return r.json();}).then(function(d){
+        if(d.success){ log('<b>후기 등록 완료</b> · '+name+' / ★'+rate); $('qrContent').value=''; }
+        else{ log('<span style="color:#ff9c9c">실패: '+(d.error||'알 수 없음')+'</span>'); }
+      }).catch(function(){ log('<span style="color:#ff9c9c">오류</span>'); });
+    };
+  }
+})();
+</script>
+<style id="apex-admin-v2">
+:root{
+  --v2-bg:#060810; --v2-panel:#0e131c; --v2-panel2:#141b26; --v2-line:rgba(148,163,184,.14);
+  --v2-mint:#3ad6a5; --v2-cyan:#22d3ee; --v2-violet:#8b5cf6; --v2-txt:#eef3f9; --v2-mut:#8895a9;
+}
+body{
+  background:
+    radial-gradient(1000px 560px at 6% -10%,rgba(139,92,246,.12),transparent 62%),
+    radial-gradient(900px 520px at 98% 0%,rgba(58,214,165,.10),transparent 60%),
+    var(--v2-bg)!important;
+  color:var(--v2-txt)!important;
+  font-family:'IBM Plex Sans KR','Manrope',system-ui,'Malgun Gothic',sans-serif!important;
+  letter-spacing:-.012em;
+}
+header,.topbar,.top-bar,.header{
+  background:rgba(6,9,15,.72)!important;backdrop-filter:blur(16px) saturate(1.3);
+  border-bottom:1px solid var(--v2-line)!important;
+}
+h1,h2,h3,h4{letter-spacing:-.03em}
+h2{font-size:19px!important}
+.sidebar{background:linear-gradient(180deg,#080c13,#05070c)!important;
+  border-right:1px solid var(--v2-line)!important;padding-top:14px!important}
+.sidebar a{border-radius:12px!important;font-weight:800!important;font-size:13px!important;
+  padding:10px 13px!important;color:#9aa6b8!important;position:relative;
+  display:flex!important;align-items:center;gap:9px;
+  transition:background .18s,color .18s,transform .18s,box-shadow .18s}
+.sidebar a:hover{background:rgba(139,92,246,.10)!important;color:#d8ccff!important;transform:translateX(3px)}
+.sidebar a.active{background:linear-gradient(90deg,rgba(58,214,165,.16),transparent)!important;
+  color:#7ff0bb!important;box-shadow:inset 3px 0 0 var(--v2-mint)}
+.v2grp{display:flex;align-items:center;gap:8px;margin:16px 10px 7px;font-size:10px;font-weight:900;
+  letter-spacing:.16em;color:#5f6b80;text-transform:uppercase}
+.v2grp:before{content:'';width:14px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,var(--v2-violet),var(--v2-mint))}
+.card,.panel{border-radius:18px!important;border:1px solid var(--v2-line)!important;
+  background:linear-gradient(180deg,var(--v2-panel2),var(--v2-panel))!important;
+  box-shadow:0 26px 64px -52px #000!important;
+  transition:transform .24s cubic-bezier(.2,.8,.25,1),border-color .24s}
+.card:hover,.panel:hover{transform:translateY(-2px);border-color:rgba(58,214,165,.3)!important}
+.kpi,.stat,.apexKpi{position:relative;overflow:hidden;border-radius:18px!important;
+  background:linear-gradient(160deg,rgba(20,27,38,.96),rgba(10,14,21,.98))!important;
+  border:1px solid var(--v2-line)!important}
+.kpi:before,.stat:before,.apexKpi:before{content:'';position:absolute;left:0;top:0;width:100%;height:2px;
+  background:linear-gradient(90deg,var(--v2-violet),var(--v2-mint),var(--v2-cyan))}
+.kpi b,.stat b,.apexKpi .v{font-size:26px!important;letter-spacing:-.04em;color:#fff}
+table{border-collapse:separate!important;border-spacing:0}
+thead th{background:rgba(255,255,255,.035)!important;color:var(--v2-mut)!important;
+  font-size:10.5px!important;font-weight:900!important;letter-spacing:.07em;text-transform:uppercase;
+  padding:11px 12px!important;border-bottom:1px solid var(--v2-line)!important}
+tbody td{padding:11px 12px!important;border-bottom:1px solid rgba(148,163,184,.07)!important;font-size:12.5px}
+tbody tr:nth-child(even){background:rgba(255,255,255,.014)}
+tbody tr:hover{background:rgba(58,214,165,.055)!important}
+.btn{border-radius:12px!important;font-weight:900!important;transition:transform .16s,filter .16s!important}
+.btn:hover{transform:translateY(-1.5px);filter:brightness(1.07)}
+.btn-primary{background:linear-gradient(135deg,var(--v2-mint),#1fa87c)!important;color:#03271c!important;
+  box-shadow:0 16px 34px -22px rgba(58,214,165,.9)!important}
+.btn-danger{background:rgba(239,68,68,.14)!important;color:#ffb1b1!important;border:1px solid rgba(239,68,68,.34)!important}
+.btn-warning{background:rgba(230,182,74,.14)!important;color:#f5d492!important;border:1px solid rgba(230,182,74,.34)!important}
+input,select,textarea{background:#080d14!important;border:1px solid var(--v2-line)!important;
+  border-radius:11px!important;color:var(--v2-txt)!important;font-family:inherit!important;font-weight:700!important}
+input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba(58,214,165,.55)!important;
+  box-shadow:0 0 0 3px rgba(58,214,165,.13)!important}
+.tab,.tab-btn,.nav-tab{border-radius:11px!important;font-weight:900!important;transition:.18s}
+.tab.active,.tab-btn.active{background:linear-gradient(135deg,rgba(58,214,165,.18),rgba(34,211,238,.10))!important;
+  color:#7ff0bb!important}
+.tab-content{animation:v2in .34s cubic-bezier(.2,.8,.25,1)}
+@keyframes v2in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:rgba(148,163,184,.2);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(58,214,165,.45)}
+@media(max-width:820px){
+  .card,.panel{border-radius:14px!important}
+  .kpi b,.stat b{font-size:21px!important}
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.001s!important;transition-duration:.001s!important}}
+</style>
+<script id="apex-admin-groups">
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.sidebar a[href^="#"]'));
+  if (links.length < 4) links = Array.prototype.slice.call(document.querySelectorAll('a[href^="#"]'));
+  if (links.length < 4) return;
+  var parent = links[0].parentNode;
+  var webKeys = ['주문','충전','상품','유저','후기','쿠폰','배송','전달','재고','통계','인사이트'];
+  var botKeys = ['봇','명령','로그','채널','역할','등급','자동'];
+  function tag(a){
+    var t = (a.textContent||'').trim();
+    if (webKeys.some(function(k){ return t.indexOf(k) >= 0; })) return 'web';
+    if (botKeys.some(function(k){ return t.indexOf(k) >= 0; })) return 'bot';
+    return 'ops';
+  }
+  var seen = {};
+  links.forEach(function(a){
+    var g = tag(a);
+    if (seen[g]) return;
+    seen[g] = true;
+    var lb = document.createElement('div');
+    lb.className = 'v2grp';
+    lb.textContent = g === 'web' ? '웹 · 스토어' : (g === 'bot' ? '봇 · 운영' : '시스템');
+    parent.insertBefore(lb, a);
+  });
 })();
 </script>
 </body>
