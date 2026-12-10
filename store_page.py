@@ -306,7 +306,22 @@ def index():
         conn.close()
     except Exception as ex:
         logger.warning(f"[store] stats fail: {ex}")
-    stats['last'] = (db.get_setting('last_restock_at', '') or '')[:16] or '-'
+    # 최근 입고 시간: 설정값 → 없으면 DB의 마지막 재고 등록시각
+    _last = (db.get_setting('last_restock_at', '') or '').strip()[:16]
+    if not _last:
+        try:
+            conn = db.get_conn()
+            c = conn.cursor()
+            c.execute("SELECT MAX(created_at) AS m FROM keys")
+            r = c.fetchone()
+            conn.close()
+            m = r['m'] if r else None
+            if m:
+                from datetime import datetime as _dt, timedelta as _td
+                _last = (_dt.strptime(str(m)[:19], '%Y-%m-%d %H:%M:%S') + _td(hours=9)).strftime('%Y-%m-%d %H:%M')
+        except Exception:
+            pass
+    stats['last'] = _last or '-'
 
     return render_template_string(
         TEMPLATE, page='home', me=me, products=products, cats=cats, rate=rate, fmt=_fmt,
@@ -786,10 +801,18 @@ def discord_link_request():
     except Exception as ex:
         logger.warning(f"[store] link req: {ex}")
         return redirect(url_for('store.me_page', err='save'))
-    ok = _dm(did, content=(f"**APEX 로블쿠키 · 디스코드 연동 인증**\n"
-                           f"인증코드: `{code}`\n"
-                           f"10분 내 사이트 [내 정보]에 입력해 주세요.\n"
-                           f"본인이 요청하지 않았다면 무시하세요."))
+    ok = _dm(did, embed={
+        'title': 'APEX 로블쿠키 · 디스코드 연동 인증',
+        'description': f"인증코드: **`{code}`**\n-# 10분 내 입력해 주세요",
+        'color': 0x3AD6A5,
+        'fields': [
+            {'name': '▸ 사이트 바로가기',
+             'value': f"[APEX 로블쿠키 스토어]({_base_url()}/store/me)" if _base_url() else '-',
+             'inline': False},
+            {'name': '▸ 안내', 'value': '본인이 요청하지 않았다면 이 메시지를 무시하세요.', 'inline': False},
+        ],
+        'footer': {'text': 'APEX 로블쿠키 · 보안'},
+    })
     if not ok:
         return redirect(url_for('store.me_page', err='dmfail'))
     return redirect(url_for('store.me_page', ok='sent'))

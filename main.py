@@ -969,9 +969,17 @@ def login():
                             session['admin_2fa_code'] = code
                             session['admin_2fa_exp'] = time.time() + 600
                             _ADMIN_2FA_SENT['at'] = time.time()
-                            ok = send_dm_with_file(aid, None, content=(
-                                f"**APEX 관리자 로그인 인증**\n인증번호: `{code}`\n"
-                                f"10분 내 입력하세요. 본인이 요청하지 않았다면 즉시 비밀번호를 변경하세요."))
+                            _site = (db.get_setting('dashboard_url', '') or '').rstrip('/')
+                            ok = send_dm_with_file(aid, None, embed_dict={
+                                'title': '관리자 로그인 인증',
+                                'description': f"인증번호: **`{code}`**\n-# 10분 내 입력 · 발송은 10분에 1회",
+                                'color': 0x3AD6A5,
+                                'fields': [
+                                    {'name': '▸ 사이트', 'value': f'{_site}/store' if _site else '-', 'inline': False},
+                                    {'name': '▸ 주의', 'value': '본인이 요청하지 않았다면 즉시 비밀번호를 변경하세요.', 'inline': False},
+                                ],
+                                'footer': {'text': 'APEX 로블쿠키 · 보안'},
+                            })
                             if not ok:
                                 logger.warning("[2FA] DM 발송 실패")
                         return _render_2fa('')
