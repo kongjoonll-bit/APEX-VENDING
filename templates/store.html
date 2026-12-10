@@ -53,7 +53,7 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
 <div style="position:fixed;inset:0;z-index:-3;background:url('/static/products/default.png') center center/cover no-repeat;
      opacity:.9"></div>
 <div style="position:fixed;inset:0;z-index:-2;
-     background:linear-gradient(180deg,rgba(5,7,12,.55) 0%,rgba(5,7,12,.88) 38%,#05070c 76%)"></div>
+     background:linear-gradient(180deg,rgba(5,7,12,.78) 0%,rgba(5,7,12,.95) 16%,#05070c 42%)"></div>
 <div class="bgwrap"></div>
 <style>
 .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:26px 0 12px;flex-wrap:wrap}
@@ -163,35 +163,76 @@ window.addEventListener('load', function(){
 
 <main>
 {% if page == 'home' %}
-  <section class="hero" style="position:relative">
-    <div style="position:absolute;inset:0;z-index:0;
-         background:linear-gradient(90deg,rgba(5,7,12,.55) 0%,rgba(5,7,12,.15) 55%,transparent 100%)"></div>
-    <div style="position:relative;z-index:1;display:flex;gap:26px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-      <div style="flex:1;min-width:260px">
-        <h1 style="font-size:clamp(30px,5vw,46px);line-height:1.06">
-          APEX <span style="color:#a78bfa">로블쿠키</span></h1>
-        <div style="width:56px;height:2px;background:rgba(255,255,255,.35);margin:16px 0 14px"></div>
-        <p style="margin:0;color:#a5b0c2;font-size:15px;line-height:1.7">
-          검증된 로블록스 쿠키를<br>합리적인 가격에, 즉시 자동 배송.</p>
-        <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap">
+  <style>
+  .hero2{position:relative;margin:4px 0 20px;border-radius:24px;overflow:hidden;
+    border:1px solid rgba(148,163,184,.16);
+    background:linear-gradient(118deg,rgba(9,12,20,.95) 0%,rgba(11,15,24,.88) 45%,rgba(18,14,32,.74) 100%);
+    box-shadow:0 46px 100px -66px rgba(0,0,0,.98);
+    animation:up .7s cubic-bezier(.2,.7,.3,1) both}
+  .hero2 .hbg{position:absolute;inset:0;z-index:0;
+    background:url('/static/products/default.png') center center/cover no-repeat;
+    opacity:.20;filter:saturate(1.05) blur(.5px);transform:scale(1.03)}
+  .hero2 .hscrim{position:absolute;inset:0;z-index:1;
+    background:radial-gradient(125% 135% at 0% 0%,rgba(5,7,12,.20),rgba(5,7,12,.90) 68%)}
+  .hero2 .hglow{position:absolute;z-index:1;width:440px;height:440px;right:-140px;top:-190px;border-radius:50%;
+    background:radial-gradient(circle,rgba(139,92,246,.34),transparent 66%);filter:blur(36px);
+    animation:hgFloat 14s ease-in-out infinite alternate;pointer-events:none}
+  @keyframes hgFloat{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-24px,26px,0) scale(1.12)}}
+  .hero2-in{position:relative;z-index:2;display:grid;grid-template-columns:1fr 268px;
+    gap:28px;padding:34px 32px;align-items:stretch}
+  .hero2-kicker{font-size:10px;letter-spacing:.24em;font-weight:900;color:#7ff0bb}
+  .hero2 h1{margin:11px 0 0;font-size:clamp(30px,4.4vw,45px);font-weight:900;
+    letter-spacing:-.045em;line-height:1.05}
+  .hero2 h1 em{font-style:normal;background:linear-gradient(115deg,#c4b5fd,#3ad6a5 78%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero2 p{margin:14px 0 0;color:#a8b3c5;font-size:14.5px;line-height:1.72;max-width:430px}
+  .hero2-btns{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}
+  .hero2-stats{align-self:stretch;border-radius:18px;border:1px solid rgba(148,163,184,.18);
+    background:linear-gradient(180deg,rgba(22,28,41,.88),rgba(12,15,23,.92));
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    padding:18px 20px;display:flex;flex-direction:column;justify-content:center}
+  .hero2-stats .st{padding:11px 0}
+  .hero2-stats .st+.st{border-top:1px solid rgba(148,163,184,.14)}
+  .hero2-stats .v{font-size:22px;font-weight:900;letter-spacing:-.03em;color:#d5c8ff;line-height:1.1}
+  .hero2-stats .k{font-size:10px;letter-spacing:.13em;font-weight:800;color:#8b96a8;margin-top:4px}
+  .hero2-stats .t{font-size:12.5px;font-weight:800;color:#dbe3ee;line-height:1.2}
+  @media(max-width:820px){
+    .hero2-in{grid-template-columns:1fr;gap:18px;padding:24px 20px}
+    .hero2-stats{flex-direction:row;gap:0;padding:14px 16px}
+    .hero2-stats .st{flex:1;padding:0 12px}
+    .hero2-stats .st+.st{border-top:0;border-left:1px solid rgba(148,163,184,.14)}
+    .hero2-stats .v{font-size:17px}
+    .hero2 p{font-size:13.5px}
+  }
+  </style>
+
+  <section class="hero2">
+    <div class="hbg"></div>
+    <div class="hscrim"></div>
+    <div class="hglow"></div>
+    <div class="hero2-in">
+      <div>
+        <div class="hero2-kicker">ROBLOX COOKIE STORE</div>
+        <h1>APEX <em>로블쿠키</em></h1>
+        <p>검증된 로블록스 쿠키를<br>합리적인 가격에, 즉시 자동 배송.</p>
+        <div class="hero2-btns">
           <a class="btn btn-primary" href="#grid">상품 보기 →</a>
           <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">문의하기</a>
         </div>
       </div>
-
-      <div style="flex:0 0 290px;min-width:250px;padding:20px 22px;border-radius:18px;
-           border:1px solid rgba(148,163,184,.16);
-           background:linear-gradient(180deg,rgba(30,22,54,.9),rgba(16,13,28,.92))">
-        <div style="font-size:22px;font-weight:900;color:#c4b5fd;letter-spacing:-.03em">
-          {{ fmt(stats.sold + 2398) }}</div>
-        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">여태까지 팔린 쿠키</div>
-        <div style="height:1px;background:rgba(148,163,184,.14);margin:14px 0"></div>
-        <div style="font-size:22px;font-weight:900;color:#c4b5fd;letter-spacing:-.03em">
-          {{ fmt(stats.stock) }}</div>
-        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">현재 재고</div>
-        <div style="height:1px;background:rgba(148,163,184,.14);margin:14px 0"></div>
-        <div style="font-size:12px;font-weight:800;color:#dbe3ee">{{ stats.last }}</div>
-        <div style="font-size:10.5px;letter-spacing:.12em;color:#8b96a8;font-weight:800;margin-top:2px">최근 입고 시간</div>
+      <div class="hero2-stats">
+        <div class="st">
+          <div class="v">{{ fmt(stats.sold + 2398) }}</div>
+          <div class="k">여태까지 팔린 쿠키</div>
+        </div>
+        <div class="st">
+          <div class="v">{{ fmt(stats.stock) }}</div>
+          <div class="k">현재 재고</div>
+        </div>
+        <div class="st">
+          <div class="t">{{ stats.last }}</div>
+          <div class="k">최근 입고 시간</div>
+        </div>
       </div>
     </div>
   </section>
