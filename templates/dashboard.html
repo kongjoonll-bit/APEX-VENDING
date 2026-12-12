@@ -1312,30 +1312,71 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
 
         <div class="tab-content" id="tab-settings">
 <div style="margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.12)">
-  <h3 style="margin:0 0 10px">시스템</h3>
+  <h3 style="margin:0 0 10px">시스템 · 데이터 보호</h3>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <button class="btn btn-primary" type="button" onclick="apexSys('backup',this)">지금 백업</button>
+    <button class="btn btn-secondary" type="button" onclick="apexSys('restore',this)">백업에서 복원</button>
+    <button class="btn btn-secondary" type="button" onclick="apexDbStatus()">상태 새로고침</button>
     <button class="btn btn-secondary" type="button" onclick="apexSys('board',this)">재고 보드 갱신</button>
   </div>
   <div id="apex-sys-msg" style="margin-top:8px;font-size:13px;opacity:.85"></div>
+  <div id="apex-db-status" style="margin-top:10px;font-size:12.5px;line-height:1.7;color:#8b96a8">
+    상태 불러오는 중…
+  </div>
 </div>
 <script>
+function apexAgo(ts){
+  if(!ts) return '-';
+  var d = Math.max(0, Math.floor(Date.now()/1000 - ts));
+  if(d < 60) return d + '초 전';
+  if(d < 3600) return Math.floor(d/60) + '분 전';
+  if(d < 86400) return Math.floor(d/3600) + '시간 전';
+  return Math.floor(d/86400) + '일 전';
+}
+async function apexDbStatus(){
+  var box = document.getElementById('apex-db-status');
+  if(!box) return;
+  try{
+    var r = await fetch('/api/db/status', {credentials:'same-origin'});
+    var j = await r.json();
+    if(!j.success){ box.textContent = '상태 조회 실패: ' + (j.error||r.status); return; }
+    var lo = j.local || {};
+    var lines = [];
+    lines.push('로컬 DB · 주문 <b>' + (lo.orders||0) + '</b> · 유저 <b>' + (lo.users||0) +
+               '</b> · 배송 <b>' + (lo.deliveries||0) + '</b> · ' +
+               Math.round((lo.size||0)/1024) + 'KB');
+    lines.push('자동 백업 ' + (j.enabled ? (j.loop_running ? '가동 중' : '대기') : '미설정') +
+               ' · ' + (j.interval||0) + '초 주기 · 보관 ' + (j.keep||0) + '개' +
+               ' · 시작 복원 ' + (j.restore_on_start ? 'ON' : 'OFF'));
+    lines.push('마지막 백업 ' + apexAgo(j.last_backup_at) + ' (주문 ' + (j.last_backup_orders||0) + ')');
+    lines.push('마지막 복원 ' + apexAgo(j.last_restore_at) +
+               (j.last_restore_from ? ' ← ' + j.last_restore_from : ''));
+    if(j.last_error) lines.push('<span style="color:#f87171">오류: ' + j.last_error + '</span>');
+    box.innerHTML = lines.join('<br>');
+  }catch(e){ box.textContent = '상태 조회 실패: ' + e; }
+}
 async function apexSys(kind, btn){
   var url = (kind === 'backup') ? '/api/db/backup'
+          : (kind === 'restore') ? '/api/db/restore'
           : (kind === 'purge') ? '/api/keys/purge'
           : (kind === 'chargetest') ? '/api/notify/charge-test'
           : (kind === 'stocktest') ? '/api/stock-notice/test'
           : '/api/stock-board/refresh';
   var box = document.getElementById('apex-sys-msg');
+  if(kind === 'restore' && !confirm('백업 채널의 최신 DB 로 지금 데이터를 덮어씁니다.\n진행할까요? (복원 전 현재 DB 는 자동 백업됩니다)')){
+    return;
+  }
   var old = btn.textContent;
   btn.disabled = true; btn.textContent = '처리 중...';
   try {
-    var r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}});
+    var r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin'});
     var j = {}; try { j = await r.json(); } catch(e) {}
-    box.textContent = (j.message || j.error || ('HTTP ' + r.status));
-  } catch(e) { box.textContent = '요청 실패: ' + e; }
+    if(box) box.textContent = (j.message || j.error || ('HTTP ' + r.status));
+    apexDbStatus();
+  } catch(e) { if(box) box.textContent = '요청 실패: ' + e; }
   btn.disabled = false; btn.textContent = old;
 }
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(apexDbStatus, 1200); });
 </script>
 
             <div class="card">

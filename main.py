@@ -84,11 +84,14 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Initialize database
-# Render 무료 플랜은 재시작/재배포 시 디스크가 초기화되므로,
-# 디스코드 채널에 백업해 둔 DB 가 있으면 먼저 복원한다.
+# Render 무료 플랜은 재시작/재배포 시 디스크가 git 스냅샷으로 되돌아간다.
+# → 백업 채널의 최신본이 로컬보다 데이터가 많으면 자동으로 복원한다.
+_DB_RESTORED = False
 try:
     import db_persistence
-    db_persistence.restore(db.DB_PATH)
+    _DB_RESTORED = db_persistence.restore_if_newer(db.DB_PATH)
+    if _DB_RESTORED:
+        print("[DB] 백업 채널에서 최신 DB 자동 복원 완료")
 except Exception as _e:
     print(f"[DB] 백업 복원 건너뜀: {_e}")
 
@@ -1452,15 +1455,28 @@ def api_db_restore():
         import db_persistence
         if not db_persistence.enabled():
             return jsonify({'success': False, 'error': '백업 설정이 없습니다.'}), 400
-        # 현재 DB 를 백업한 뒤 복원
-        db_persistence.backup_once(db.DB_PATH)
-        try:
-            os.remove(db.DB_PATH)
-        except Exception:
-            pass
-        ok = db_persistence.restore(db.DB_PATH)
+        # 현재 DB 를 백업한 뒤 최신 백업으로 강제 복원
+        db_persistence.backup_once(db.DB_PATH, force=True, reason='before-restore')
+        ok = db_persistence.restore(db.DB_PATH, force=True)
         db.init_db()
-        return jsonify({'success': bool(ok), 'message': '복원 완료' if ok else '복원할 백업이 없습니다.'})
+        desc = db_persistence.describe(db.DB_PATH)
+        return jsonify({
+            'success': bool(ok),
+            'message': ('복원 완료 · 주문 %d · 유저 %d' % (desc['orders'], desc['users']))
+                       if ok else '복원할 백업이 없습니다.',
+            'local': desc,
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/db/status', methods=['GET'])
+@login_required
+def api_db_status():
+    """DB 자동 백업/복원 상태 조회"""
+    try:
+        import db_persistence
+        return jsonify({'success': True, **db_persistence.status(db.DB_PATH)})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -2550,12 +2566,17 @@ def start_ping_keeper():
 def _delayed_startup(delay: float = 3.0):
     try:
         time.sleep(delay)
-        # DB 자동 백업 시작 (디스코드 채널 저장 → 재시작해도 데이터 유지)
+        # DB 자동 백업 시작 (디스코드 채널 저장 → 재배포해도 데이터 유지)
         try:
             import db_persistence
             db_persistence.start_backup_loop(db.DB_PATH)
             if db_persistence.enabled():
-                logger.info(f"[DB-BACKUP] 자동 백업 시작 (채널 {db_persistence._channel_id()})")
+                st = db_persistence.status(db.DB_PATH)
+                logger.info(f"[DB-BACKUP] 자동 백업 시작 (채널 {st['channel']}, "
+                            f"{st['interval']}초 주기, 보관 {st['keep']}개)")
+                # 부팅 직후 1회 백업 → 채널 최신본을 항상 현재 상태로 유지
+                if db_persistence.backup_once(db.DB_PATH, force=False, reason='startup'):
+                    logger.info("[DB-BACKUP] 시작 백업 완료")
         except Exception as _e:
             logger.warning(f"[DB-BACKUP] 백업 시작 실패: {_e}")
         start_bot()

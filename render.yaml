@@ -16,6 +16,15 @@ services:
         sync: false
       - key: DB_BACKUP_CHANNEL_ID
         value: "1538065837255041044"
+      # DB 자동 백업/복원 (Render 무료 플랜 디스크 초기화 대응)
+      - key: DB_BACKUP_AUTO
+        value: "1"
+      - key: DB_BACKUP_INTERVAL_SEC
+        value: "60"
+      - key: DB_BACKUP_KEEP
+        value: "5"
+      - key: DB_RESTORE_ON_START
+        value: "1"
       - key: PYTHON_VERSION
         value: 3.11.0
 
