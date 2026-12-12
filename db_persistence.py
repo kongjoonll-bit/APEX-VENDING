@@ -49,6 +49,10 @@ _state = {
     'last_error': '',
     'backups_uploaded': 0,
     'loop_running': False,
+    'restore_pending': False,      # 복원이 아직 안 됐거나 실패 → 재시도 대상
+    'restore_attempts': 0,
+    'remote_best_orders': 0,       # 채널에서 확인된 가장 최신 백업의 주문 수
+    'skipped_uploads': 0,          # 복원 대기 중이라 건너뛴 업로드 수
 }
 _sig = None
 _lock = threading.Lock()
@@ -250,27 +254,52 @@ def _snapshot_bytes(db_path):
 
 # ============================== 백업 ==============================
 
-def _find_backups(channel_id, limit=50):
-    """채널에서 DB 백업 첨부 메시지 목록 (최신순)"""
+def _parse_orders(filename):
+    """파일명 apex-vending-db-o356-u79-....db.gz → 356"""
+    try:
+        part = str(filename).split('-o', 1)[1]
+        return int(part.split('-', 1)[0])
+    except Exception:
+        return 0
+
+
+def _collect(msgs):
+    found = []
+    for m in msgs or []:
+        for a in (m.get('attachments') or []):
+            if str(a.get('filename', '')).startswith(FILE_PREFIX):
+                found.append({
+                    'msg_id': m.get('id'),
+                    'url': a.get('url'),
+                    'filename': a.get('filename'),
+                    'size': a.get('size') or 0,
+                    'ts': m.get('timestamp') or '',
+                    'orders': _parse_orders(a.get('filename')),
+                })
+                break
+    return found
+
+
+def _find_backups(channel_id, limit=100):
+    """채널에서 DB 백업 첨부 메시지 목록 (최신순).
+    고정(pin)된 백업을 먼저 보고, 없으면 최근 메시지를 본다."""
+    found = []
+    try:
+        r = _request('GET', f'{API}/channels/{channel_id}/pins',
+                     headers=_headers())
+        if r.status_code == 200:
+            found = _collect(r.json())
+    except Exception:
+        pass
+    if found:
+        return found
     try:
         r = _request('GET', f'{API}/channels/{channel_id}/messages',
                      headers=_headers(), params={'limit': limit})
         if r.status_code != 200:
             _state['last_error'] = '조회 실패 HTTP %s' % r.status_code
             return []
-        found = []
-        for m in r.json():
-            for a in (m.get('attachments') or []):
-                if str(a.get('filename', '')).startswith(FILE_PREFIX):
-                    found.append({
-                        'msg_id': m.get('id'),
-                        'url': a.get('url'),
-                        'filename': a.get('filename'),
-                        'size': a.get('size') or 0,
-                        'ts': m.get('timestamp') or '',
-                    })
-                    break
-        return found
+        return _collect(r.json())
     except Exception as e:
         _state['last_error'] = '목록 조회 오류: %s' % e
         print('[DB-BACKUP] 목록 조회 실패: %s' % e)
@@ -289,6 +318,11 @@ def backup_once(db_path, force=True, reason=''):
         return False
     s = score(db_path)
     sig = _data_signature(db_path)
+    # 복원이 아직 안 끝났으면(원격이 더 최신) 낡은 DB 를 새 백업으로 올리지 않는다.
+    if _state['restore_pending'] and not force:
+        _state['skipped_uploads'] += 1
+        print('[DB-BACKUP] 복원 대기 중 → 업로드 보류 (최신 데이터 덮어쓰기 방지)')
+        return False
     if not force and sig is not None:
         # 1) 의미 있는 데이터가 그대로면 업로드하지 않음 (heartbeat 등 잡음 무시)
         if _state['last_backup_at'] and sig == _sig:
@@ -331,10 +365,22 @@ def backup_once(db_path, force=True, reason=''):
         _sig = sig
         print('[DB-BACKUP] 백업 완료 (주문 %d, %d bytes)' % (orders, len(data)))
 
-        # 오래된 백업 정리
+        # 최신 백업을 고정(pin) → 채널에 잡담이 쌓여도 복원 시 바로 찾힌다
+        if _state['last_backup_msg']:
+            try:
+                _request('PUT', '%s/channels/%s/pins/%s'
+                         % (API, channel, _state['last_backup_msg']),
+                         headers=_headers())
+            except Exception:
+                pass
+
+        # 오래된 백업 정리 (단, 이번 백업보다 데이터가 많은 백업은 보존)
         keep = max(1, _env_int('DB_BACKUP_KEEP', DEFAULT_KEEP))
         for i, item in enumerate(_find_backups(channel)):
             if i < keep:
+                continue
+            if item.get('orders', 0) > orders:
+                print('[DB-BACKUP] 보존: 더 최신 데이터 백업 %s' % item['filename'])
                 continue
             try:
                 _request('DELETE', '%s/channels/%s/messages/%s'
@@ -390,16 +436,25 @@ def restore(db_path, force=False):
         print('[DB-BACKUP] 이미 백업/복원 작업 중 — 건너뜀')
         return False
     try:
+        _state['restore_attempts'] += 1
         local_score = score(db_path)
         local_desc = describe(db_path)
         channel = _channel_id()
+        _state['last_error'] = ''          # 조회 실패 여부를 구분하기 위해 초기화
         candidates = _find_backups(channel)[:MAX_CANDIDATES]
         if not candidates:
-            print('[DB-BACKUP] 복원할 백업이 없습니다 (첫 배포)')
+            # 조회 자체가 실패했는지 구분: 에러가 있으면 재시도 대상
+            if _state.get('last_error'):
+                _state['restore_pending'] = True
+                print('[DB-BACKUP] 백업 조회 실패 → 재시도 예약 (%s)' % _state['last_error'])
+            else:
+                _state['restore_pending'] = False
+                print('[DB-BACKUP] 복원할 백업이 없습니다 (첫 배포)')
             return False
 
         best = None
         failures = 0
+        evaluated = 0
         for item in candidates:
             try:
                 r = _request('GET', item['url'])
@@ -418,6 +473,9 @@ def restore(db_path, force=False):
                     print('[DB-BACKUP] 손상된 백업 건너뜀 (%s)' % item['filename'])
                     failures += 1
                     continue
+                evaluated += 1
+                if remote_score[0] > (_state['remote_best_orders'] or 0):
+                    _state['remote_best_orders'] = remote_score[0]
                 if force or local_score is None or remote_score > local_score:
                     best = (item, raw, remote_score)
                 # 최신 백업이 로컬보다 적으면 더 볼 필요 없음
@@ -430,24 +488,42 @@ def restore(db_path, force=False):
                     break
 
         if not best:
-            print('[DB-BACKUP] 복원 불필요 (로컬 주문 %d ≥ 백업)'
-                  % local_desc['orders'])
+            if evaluated == 0:
+                # 한 개도 검증하지 못함 → 네트워크/레이트리밋 문제일 수 있으니 재시도
+                _state['restore_pending'] = True
+                print('[DB-BACKUP] 백업 검증 실패(%d회) → 재시도 예약' % failures)
+            else:
+                _state['restore_pending'] = False
+                print('[DB-BACKUP] 복원 불필요 (로컬 주문 %d ≥ 백업 %d)'
+                      % (local_desc['orders'], _state['remote_best_orders']))
             return False
 
         item, raw, remote_score = best
         if os.path.exists(db_path):
             _local_backup_copy(db_path)
         _apply_bytes(db_path, raw)
+
+        # 복원 결과 실제 검증 (적용된 파일을 다시 읽어 확인)
+        applied = score(db_path)
+        if applied != remote_score:
+            _state['restore_pending'] = True
+            _state['last_error'] = '복원 후 검증 불일치: %s != %s' % (applied, remote_score)
+            print('[DB-BACKUP] 복원 검증 실패 → 재시도 예약 (%s)' % _state['last_error'])
+            return False
+
+        _state['restore_pending'] = False
+        _state['remote_best_orders'] = remote_score[0]
         _state['last_restore_at'] = time.time()
         _state['last_restore_msg'] = str(item['msg_id'])
         _state['last_restore_from'] = item['filename']
         _state['last_error'] = ''
-        print('[DB-BACKUP] 복원 완료 ← %s (주문 %d · 배송 %d · 유저 %d)'
+        print('[DB-BACKUP] 복원 완료 ← %s (주문 %d · 배송 %d · 유저 %d) [검증 OK]'
               % (item['filename'], remote_score[0], remote_score[1], remote_score[3]))
         return True
     except Exception as e:
         _state['last_error'] = '복원 오류: %s' % e
-        print('[DB-BACKUP] 복원 실패: %s' % e)
+        _state['restore_pending'] = True
+        print('[DB-BACKUP] 복원 실패 → 재시도 예약: %s' % e)
         return False
     finally:
         _lock.release()
@@ -459,6 +535,40 @@ def restore_if_newer(db_path):
         print('[DB-BACKUP] 시작 복원 비활성 (DB_RESTORE_ON_START=0)')
         return False
     return restore(db_path, force=False)
+
+
+def start_restore_retry_loop(db_path, on_restored=None, interval=60, max_attempts=30):
+    """복원이 실패/보류 상태면 주기적으로 재시도.
+    (Render 무료 콜드스타트에서 디스코드 응답이 느리거나 429여도 결국 복구된다)"""
+    if _env('DB_RESTORE_RETRY', '1').lower() in ('0', 'false', 'no', 'off'):
+        return None
+
+    def _loop():
+        time.sleep(10)
+        tries = 0
+        while tries < max_attempts:
+            if not _state['restore_pending']:
+                return
+            tries += 1
+            print('[DB-BACKUP] 복원 재시도 %d/%d' % (tries, max_attempts))
+            try:
+                if restore(db_path, force=False):
+                    print('[DB-BACKUP] 재시도 복원 성공 — 최신 데이터 복구 완료')
+                    if on_restored:
+                        try:
+                            on_restored()
+                        except Exception as e:
+                            print('[DB-BACKUP] 복원 후 초기화 오류: %s' % e)
+                    return
+            except Exception as e:
+                print('[DB-BACKUP] 재시도 오류: %s' % e)
+            time.sleep(max(15, interval))
+        if _state['restore_pending']:
+            print('[DB-BACKUP] 복원 재시도 한도 도달 (수동: 대시보드 "백업에서 복원")')
+
+    t = threading.Thread(target=_loop, daemon=True, name='db-restore-retry')
+    t.start()
+    return t
 
 
 # ============================== 자동 루프 ==============================

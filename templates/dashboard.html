@@ -1352,6 +1352,8 @@ async function apexDbStatus(){
     lines.push('마지막 복원 ' + apexAgo(j.last_restore_at) +
                (j.last_restore_from ? ' ← ' + j.last_restore_from : ''));
     if(j.last_error) lines.push('<span style="color:#f87171">오류: ' + j.last_error + '</span>');
+    if(j.restore_pending) lines.push('<span style="color:#fbbf24">⚠ 복원 대기 — 채널 최신본(주문 ' +
+      (j.remote_best_orders||0) + ')으로 자동 재시도 중입니다 (60초 간격)</span>');
     box.innerHTML = lines.join('<br>');
   }catch(e){ box.textContent = '상태 조회 실패: ' + e; }
 }

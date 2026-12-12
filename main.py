@@ -2570,6 +2570,8 @@ def _delayed_startup(delay: float = 3.0):
         try:
             import db_persistence
             db_persistence.start_backup_loop(db.DB_PATH)
+            # 복원이 실패/보류 상태면 60초 간격으로 최대 30분 재시도
+            db_persistence.start_restore_retry_loop(db.DB_PATH, on_restored=db.init_db)
             if db_persistence.enabled():
                 st = db_persistence.status(db.DB_PATH)
                 logger.info(f"[DB-BACKUP] 자동 백업 시작 (채널 {st['channel']}, "
