@@ -20,6 +20,7 @@ Render 무료 플랜은 재배포/슬립 복귀 때 파일시스템이 git 스�
 """
 
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -120,6 +121,46 @@ def _count(conn, table):
         return int(conn.execute('SELECT COUNT(*) FROM "%s"' % table).fetchone()[0])
     except Exception:
         return 0
+
+
+# 주기적으로 계속 바뀌는 설정 (백업 트리거에서 제외)
+VOLATILE_SETTINGS = ('bot_heartbeat', 'last_tree_sync', 'cookie_last_check_at')
+
+# 백업 판단에 사용하는 "의미 있는" 테이블
+SIGNATURE_TABLES = ('orders', 'deliveries', 'transactions', 'users',
+                    'charge_requests', 'stock_requests', 'store_reviews',
+                    'store_accounts', 'keys')
+
+
+def _data_signature(db_path):
+    """실제 데이터 변경 감지용 지문.
+    heartbeat/tree_sync 같은 주기적 설정 변경은 무시한다."""
+    if not os.path.exists(db_path) or os.path.getsize(db_path) < 1024:
+        return None
+    try:
+        conn = _ro_connect(db_path)
+        try:
+            counts = tuple(_count(conn, t) for t in SIGNATURE_TABLES)
+            try:
+                bal = int(conn.execute(
+                    'SELECT COALESCE(SUM(balance),0) FROM users').fetchone()[0])
+            except Exception:
+                bal = 0
+            try:
+                h = hashlib.md5()
+                for key, val in conn.execute(
+                        'SELECT key, value FROM settings ORDER BY key').fetchall():
+                    if key in VOLATILE_SETTINGS:
+                        continue
+                    h.update(('%s=%s;' % (key, val)).encode('utf-8', 'ignore'))
+                settings_digest = h.hexdigest()
+            except Exception:
+                settings_digest = ''
+        finally:
+            conn.close()
+        return counts + (bal, settings_digest)
+    except Exception:
+        return None
 
 
 def score(db_path):
@@ -247,10 +288,16 @@ def backup_once(db_path, force=True, reason=''):
         print('[DB-BACKUP] 백업할 DB 가 없습니다')
         return False
     s = score(db_path)
-    st = os.stat(db_path)
-    sig = (st.st_mtime, st.st_size, s)
-    if not force and sig == _sig and _state['last_backup_at']:
-        return True
+    sig = _data_signature(db_path)
+    if not force and sig is not None:
+        # 1) 의미 있는 데이터가 그대로면 업로드하지 않음 (heartbeat 등 잡음 무시)
+        if _state['last_backup_at'] and sig == _sig:
+            return True
+        # 2) 최소 간격 보호 (디스코드 레이트리밋/대역폭)
+        gap = time.time() - float(_state['last_backup_at'] or 0)
+        min_gap = max(30, _env_int('DB_BACKUP_MIN_INTERVAL_SEC', 120))
+        if _state['last_backup_at'] and gap < min_gap:
+            return False
 
     channel = _channel_id()
     stamp = time.strftime('%Y%m%d-%H%M%S')
@@ -434,12 +481,10 @@ def start_backup_loop(db_path):
         while True:
             try:
                 if os.path.exists(db_path):
-                    st = os.stat(db_path)
-                    sig = (st.st_mtime, st.st_size, score(db_path))
-                    time.sleep(5)   # 쓰기 직후 반쯤 저장된 상태 방지
-                    st2 = os.stat(db_path)
-                    sig2 = (st2.st_mtime, st2.st_size, score(db_path))
-                    if sig == sig2 and sig2 != _sig:
+                    sig = _data_signature(db_path)
+                    if sig is not None and sig != _sig:
+                        # 마지막 백업 이후 '의미 있는' 데이터가 바뀐 경우에만 업로드
+                        # (heartbeat/트리동기화 같은 주기 변경은 여기서 걸러진다)
                         backup_once(db_path, force=False, reason='auto')
             except Exception as e:
                 _state['last_error'] = '루프 오류: %s' % e
@@ -458,6 +503,7 @@ def status(db_path=None):
     info['enabled'] = enabled()
     info['channel'] = _channel_id()
     info['interval'] = _env_int('DB_BACKUP_INTERVAL_SEC', DEFAULT_INTERVAL)
+    info['min_interval'] = max(30, _env_int('DB_BACKUP_MIN_INTERVAL_SEC', 120))
     info['keep'] = _env_int('DB_BACKUP_KEEP', DEFAULT_KEEP)
     info['restore_on_start'] = _env('DB_RESTORE_ON_START', '1').lower() not in (
         '0', 'false', 'no', 'off')
