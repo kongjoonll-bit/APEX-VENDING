@@ -2579,6 +2579,10 @@ def _delayed_startup(delay: float = 3.0):
                 # 부팅 직후 1회 백업 → 채널 최신본을 항상 현재 상태로 유지
                 if db_persistence.backup_once(db.DB_PATH, force=False, reason='startup'):
                     logger.info("[DB-BACKUP] 시작 백업 완료")
+            else:
+                logger.info(f"[DB-BACKUP] 역할={db_persistence.role()} → "
+                            f"이 인스턴스는 백업/복원에 참여하지 않습니다 "
+                            f"(로컬 테스트 시 정상)")
         except Exception as _e:
             logger.warning(f"[DB-BACKUP] 백업 시작 실패: {_e}")
         start_bot()

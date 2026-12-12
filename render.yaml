@@ -25,6 +25,10 @@ services:
         value: "5"
       - key: DB_RESTORE_ON_START
         value: "1"
+      - key: DB_INSTANCE_ROLE
+        value: "primary"
+      - key: DB_OWNER_TTL
+        value: "180"
       - key: PYTHON_VERSION
         value: 3.11.0
 

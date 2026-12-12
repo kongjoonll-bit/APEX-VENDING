@@ -86,11 +86,122 @@ def _channel_id():
         return ''
 
 
+def role():
+    """이 인스턴스의 DB 백업 역할.
+    - primary : 백업/복원 수행 (Render 운영 서버)
+    - standby : 잠금 대기 (같은 채널에 다른 primary 가 살아있을 때)
+    - off     : 백업/복원 안 함 (로컬 개발/미리보기)
+    자동 판별: Render 환경이면 primary, 그 외(내 PC)는 off.
+    """
+    r = _env('DB_INSTANCE_ROLE').lower()
+    if r in ('primary', 'on', '1', 'yes', 'true'):
+        return 'primary'
+    if r in ('off', 'none', '0', 'no', 'false', 'disable', 'disabled'):
+        return 'off'
+    if r in ('standby', 'mirror', 'secondary', '2'):
+        return 'standby'
+    if _env('RENDER') or _env('RENDER_SERVICE_ID'):
+        return 'primary'
+    return 'off'
+
+
 def enabled():
     flag = _env('DB_BACKUP_ENABLED', '1').lower()
     if flag in ('0', 'false', 'no', 'off'):
         return False
+    if role() == 'off':
+        return False
     return bool(_token() and _channel_id())
+
+
+# ── 인스턴스 잠금 (같은 채널에 두 인스턴스가 동시에 쓰지 못하게) ──
+OWNER_PREFIX = 'APEX-DB-OWNER'
+_own = {'ok': False, 'checked_at': 0.0, 'msg_id': '', 'owner': ''}
+
+
+def _instance_id():
+    iid = _env('DB_INSTANCE_ID')
+    if iid:
+        return iid[:64]
+    try:
+        import socket
+        host = socket.gethostname()
+    except Exception:
+        host = 'host'
+    return ('%s-%d' % (host[:20], os.getpid()))[:64]
+
+
+def _iso_to_epoch(iso):
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(iso).replace('Z', '+00:00')).timestamp()
+    except Exception:
+        return time.time()
+
+
+def _acquire_owner(channel, force=False):
+    """채널의 APEX-DB-OWNER 메시지로 '한 번에 한 인스턴스만' 백업/복원하게 한다.
+    다른 인스턴스가 DB_OWNER_TTL(기본 180초) 안에 활동했으면 False."""
+    now = time.time()
+    if not force and _own['checked_at'] and now - _own['checked_at'] < 45:
+        return _own['ok']
+    _own['checked_at'] = now
+    iid = _instance_id()
+    ttl = max(60, _env_int('DB_OWNER_TTL', 180))
+    try:
+        r = _request('GET', f'{API}/channels/{channel}/messages',
+                     headers=_headers(), params={'limit': 30})
+        msgs = r.json() if r.status_code == 200 else []
+    except Exception as e:
+        print('[DB-BACKUP] OWNER 조회 실패 → 진행: %s' % e)
+        _own['ok'] = True
+        return True
+
+    owner_msg = None
+    for m in (msgs or []):
+        if str(m.get('content') or '').startswith(OWNER_PREFIX):
+            owner_msg = m
+            break
+
+    if owner_msg is not None:
+        content = str(owner_msg.get('content') or '')
+        other = content.split('|', 1)[1].strip() if '|' in content else ''
+        age = now - _iso_to_epoch(owner_msg.get('timestamp'))
+        if other == iid:
+            try:   # 내 잠금 갱신 (하트비트)
+                _request('PATCH',
+                         '%s/channels/%s/messages/%s'
+                         % (API, channel, owner_msg.get('id')),
+                         headers=_headers(),
+                         data={'payload_json': json.dumps(
+                             {'content': '%s|%s' % (OWNER_PREFIX, iid)})})
+            except Exception:
+                pass
+            _own.update({'ok': True, 'msg_id': str(owner_msg.get('id')), 'owner': iid})
+            return True
+        if age < ttl:
+            _own.update({'ok': False, 'msg_id': str(owner_msg.get('id')), 'owner': other})
+            _state['last_error'] = '다른 인스턴스가 운영 중 (%s)' % other
+            return False
+
+    # 잠금 획득
+    try:
+        r = _request('POST', f'{API}/channels/{channel}/messages',
+                     headers=_headers(),
+                     data={'payload_json': json.dumps(
+                         {'content': '%s|%s' % (OWNER_PREFIX, iid)})})
+        mid = ''
+        if r.status_code in (200, 201):
+            try:
+                mid = str((r.json() or {}).get('id') or '')
+            except Exception:
+                mid = ''
+        _own.update({'ok': True, 'msg_id': mid, 'owner': iid})
+        return True
+    except Exception as e:
+        print('[DB-BACKUP] OWNER 등록 실패 → 진행: %s' % e)
+        _own['ok'] = True
+        return True
 
 
 def _headers():
@@ -311,7 +422,12 @@ def backup_once(db_path, force=True, reason=''):
     force=False 이면 변경이 없을 때 건너뛴다."""
     global _sig
     if not enabled():
-        print('[DB-BACKUP] 백업 건너뜀 (DISCORD_TOKEN 또는 백업 채널 미설정)')
+        print('[DB-BACKUP] 백업 건너뜀 (역할 off 또는 DISCORD_TOKEN/채널 미설정)')
+        return False
+    channel = _channel_id()
+    if not _acquire_owner(channel):
+        print('[DB-BACKUP] 다른 인스턴스가 운영 중 → 이 인스턴스는 업로드 보류')
+        _state['skipped_uploads'] += 1
         return False
     if not os.path.exists(db_path):
         print('[DB-BACKUP] 백업할 DB 가 없습니다')
@@ -430,7 +546,13 @@ def restore(db_path, force=False):
     - force=True → 조건 무시하고 최신 정상 백업으로 교체
     복원 성공 시 True"""
     if not enabled():
-        print('[DB-BACKUP] 복원 건너뜀 (DISCORD_TOKEN 또는 백업 채널 미설정)')
+        print('[DB-BACKUP] 복원 건너뜀 (역할 off 또는 DISCORD_TOKEN/채널 미설정)')
+        return False
+    _ch = _channel_id()
+    if not _acquire_owner(_ch):
+        # 다른 인스턴스가 운영 중 → 이 인스턴스는 DB 를 건드리지 않고 대기
+        _state['restore_pending'] = True
+        print('[DB-BACKUP] 다른 인스턴스가 운영 중 → 복원 대기(재시도 예정)')
         return False
     if not _lock.acquire(blocking=False):
         print('[DB-BACKUP] 이미 백업/복원 작업 중 — 건너뜀')
@@ -581,7 +703,7 @@ def start_backup_loop(db_path):
         print('[DB-BACKUP] 자동 백업 꺼짐 (수동: 대시보드 "DB 백업" 버튼)')
         return None
     if not enabled():
-        print('[DB-BACKUP] 자동 백업 비활성 (토큰/채널 미설정)')
+        print('[DB-BACKUP] 자동 백업 비활성 (역할=%s, 토큰/채널 설정 확인)' % role())
         return None
     interval = max(15, _env_int('DB_BACKUP_INTERVAL_SEC', DEFAULT_INTERVAL))
 
@@ -611,6 +733,9 @@ def status(db_path=None):
     """대시보드 표시용 상태"""
     info = dict(_state)
     info['enabled'] = enabled()
+    info['role'] = role()
+    info['instance_id'] = _instance_id()
+    info['owner'] = _own.get('owner', '')
     info['channel'] = _channel_id()
     info['interval'] = _env_int('DB_BACKUP_INTERVAL_SEC', DEFAULT_INTERVAL)
     info['min_interval'] = max(30, _env_int('DB_BACKUP_MIN_INTERVAL_SEC', 120))

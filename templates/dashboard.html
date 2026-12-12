@@ -1345,8 +1345,11 @@ async function apexDbStatus(){
     lines.push('로컬 DB · 주문 <b>' + (lo.orders||0) + '</b> · 유저 <b>' + (lo.users||0) +
                '</b> · 배송 <b>' + (lo.deliveries||0) + '</b> · ' +
                Math.round((lo.size||0)/1024) + 'KB');
-    lines.push('자동 백업 ' + (j.enabled ? (j.loop_running ? '가동 중' : '대기') : '미설정') +
-               ' · ' + (j.interval||0) + '초 주기 · 보관 ' + (j.keep||0) + '개' +
+    lines.push('역할 <b>' + (j.role||'-') + '</b>' +
+               (j.owner ? ' · 잠금 소유자 ' + j.owner : '') +
+               ' · 인스턴스 ' + (j.instance_id||'-'));
+    lines.push('자동 백업 ' + (j.enabled ? (j.loop_running ? '가동 중' : '대기') : (j.role === 'off' ? '꺼짐(로컬)' : '미설정')) +
+               ' · ' + (j.interval||0) + '초 주기 · 최소 ' + (j.min_interval||0) + '초 · 보관 ' + (j.keep||0) + '개' +
                ' · 시작 복원 ' + (j.restore_on_start ? 'ON' : 'OFF'));
     lines.push('마지막 백업 ' + apexAgo(j.last_backup_at) + ' (주문 ' + (j.last_backup_orders||0) + ')');
     lines.push('마지막 복원 ' + apexAgo(j.last_restore_at) +
