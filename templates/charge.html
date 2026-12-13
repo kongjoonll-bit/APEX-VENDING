@@ -81,6 +81,25 @@ transform:skewX(-18deg);animation:sweep 4.6s ease-in-out infinite}
 }
 @media(max-height:640px){.ring{width:100px;height:100px}.ring span{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ── 프리미엄 디테일 ── */
+@property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
+.card::before{content:"";position:absolute;inset:-1px;border-radius:23px;padding:1px;pointer-events:none;z-index:0;
+  background:conic-gradient(from var(--ang),rgba(58,214,165,.75),transparent 26%,rgba(245,196,81,.6),transparent 58%,rgba(58,214,165,.75));
+  -webkit-mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:ang 9s linear infinite}
+@keyframes ang{to{--ang:360deg}}
+.card>*{position:relative;z-index:1}
+.steps3{display:flex;align-items:center;gap:6px;margin:0 0 16px;font-size:10.5px;font-weight:900;letter-spacing:.02em}
+.steps3 .s{flex:0 0 auto;padding:5px 9px;border-radius:999px;border:1px solid var(--line);color:#7c8a9c;background:rgba(255,255,255,.03);
+  transition:all .35s}
+.steps3 .s.on{color:#04241a;background:linear-gradient(135deg,#8ef0c9,#3ad6a5);border-color:transparent;box-shadow:0 6px 16px rgba(58,214,165,.28)}
+.steps3 i{flex:1;height:1px;background:linear-gradient(90deg,rgba(58,214,165,.4),rgba(148,163,184,.16));min-width:8px}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+.confetti b{position:absolute;top:-12px;width:7px;height:12px;border-radius:2px;opacity:0;
+  animation:fall 1.9s cubic-bezier(.3,.6,.4,1) forwards}
+@keyframes fall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:0;transform:translateY(220px) rotate(320deg)}}
+.doneAmt{animation:pop .5s cubic-bezier(.2,.9,.3,1.4) both}
 </style>
 </head>
 <body>
@@ -88,6 +107,10 @@ transform:skewX(-18deg);animation:sweep 4.6s ease-in-out infinite}
   <span class="badge">APEX · AUTO CHARGE</span>
   <h1>입금 안내</h1>
   <p class="sub">아래 <b style="color:#dbe6f3">금액</b>과 <b style="color:#dbe6f3">입금자명</b>을 정확히 입력해 이체하면 자동으로 충전됩니다.</p>
+
+  <div class="steps3" id="st3">
+    <span class="s on">신청 완료</span><i></i><span class="s" id="s2">입금 대기</span><i></i><span class="s" id="s3">충전 완료</span>
+  </div>
 
   <div id="pendingWrap">
     <div class="timer">
@@ -129,6 +152,7 @@ transform:skewX(-18deg);animation:sweep 4.6s ease-in-out infinite}
   </div>
 
   <div class="foot">APEX VENDING · SECURE DEPOSIT</div>
+  <div class="confetti" id="confetti"></div>
 </div>
 <script>
 (function(){
@@ -157,9 +181,33 @@ transform:skewX(-18deg);animation:sweep 4.6s ease-in-out infinite}
     pendingWrap.hidden = true;
     expWrap.hidden = true;
     doneWrap.hidden = false;
+    var s2 = document.getElementById('s2'), s3 = document.getElementById('s3');
+    if (s2) s2.classList.add('on');
+    if (s3) s3.classList.add('on');
     if (bal !== undefined && bal !== null) {
-      document.getElementById('doneBal').textContent = Number(bal).toLocaleString() + 'P';
+      var el = document.getElementById('doneBal');
+      var to = Number(bal) || 0, st = performance.now();
+      (function up(t){
+        var p = Math.min(1, ((t || performance.now()) - st) / 900);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString() + 'P';
+        if (p < 1) requestAnimationFrame(up);
+      })();
     }
+    confetti();
+  }
+  function confetti(){
+    var box = document.getElementById('confetti');
+    if (!box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var colors = ['#3ad6a5', '#8ef0c9', '#f5c451', '#ffffff'];
+    for (var i = 0; i < 16; i++) {
+      var b = document.createElement('b');
+      b.style.left = Math.random() * 100 + '%';
+      b.style.background = colors[i % colors.length];
+      b.style.animationDelay = (Math.random() * 0.35) + 's';
+      b.style.animationDuration = (1.4 + Math.random() * 0.8) + 's';
+      box.appendChild(b);
+    }
+    setTimeout(function(){ box.innerHTML = ''; }, 2600);
   }
   function showExpired(){
     status = 'expired';
