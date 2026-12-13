@@ -891,7 +891,13 @@ def login_required(f):
 
 @app.route('/')
 def index():
-    abort(404)
+    """루트 접속 → 브랜드/디스코드 홍보 랜딩 (404 아님)"""
+    try:
+        import landing_page
+        return landing_page.render()
+    except Exception as e:
+        logger.warning(f"[LANDING] 렌더 실패 → /store 로 이동: {e}")
+        return redirect('/store')
 
 
 @app.route('/dashboard')

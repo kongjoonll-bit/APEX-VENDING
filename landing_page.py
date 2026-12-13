@@ -1,0 +1,98 @@
+"""APEX 랜딩(홍보) 페이지 — 루트('/') 접속 시 404 대신 브랜드 홍보 화면
+
+- '/'(루트) → 스토어/디스코드 홍보 랜딩
+- 디스코드 초대 링크: 설정(discord_invite_url) 또는 아래 DISCORD_INVITE 상수
+  (링크가 없으면 스토어로 연결)
+"""
+import os
+
+import database as db
+
+# 디스코드 서버 초대 링크 (여기에 붙여넣으면 랜딩/충전 완료 화면 버튼이 활성화됩니다)
+DISCORD_INVITE = ''
+
+_TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              'templates', 'landing.html')
+try:
+    with open(_TEMPLATE_PATH, encoding='utf-8') as _f:
+        TEMPLATE = _f.read()
+except Exception:
+    TEMPLATE = ('<!doctype html><meta charset="utf-8"><body style="background:#070a10;'
+                'color:#fff;font-family:sans-serif"><h1>APEX</h1>'
+                '<a href="/store">스토어 입장</a></body>')
+
+
+def _invite():
+    try:
+        url = str(db.get_setting('discord_invite_url', '') or '').strip()
+    except Exception:
+        url = ''
+    return url or DISCORD_INVITE
+
+
+def build_context():
+    """랜딩에 필요한 실제 데이터 (상품/통계/후기/최근구매)"""
+    stats = {'stock': 0, 'users': 0, 'sold': 0, 'reviews': 0}
+    products, reviews, live = [], [], []
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) AS n FROM keys WHERE IFNULL(used,0)=0 AND IFNULL(invalid,0)=0")
+        stats['stock'] = int(c.fetchone()['n'] or 0)
+        c.execute("SELECT COUNT(*) AS n FROM users")
+        stats['users'] = int(c.fetchone()['n'] or 0)
+        c.execute("SELECT COUNT(*) AS n FROM orders WHERE status IN ('completed','confirmed')")
+        stats['sold'] = int(c.fetchone()['n'] or 0)
+        c.execute("SELECT COUNT(*) AS n FROM store_reviews")
+        stats['reviews'] = int(c.fetchone()['n'] or 0)
+        c.execute("SELECT username, product_name FROM orders WHERE status IN "
+                  "('completed','confirmed') ORDER BY id DESC LIMIT 12")
+        for r in c.fetchall():
+            name = str(r['username'] or 'user')
+            live.append({
+                'name': (name[:2] + '***') if len(name) > 2 else name[:1] + '**',
+                'product': str(r['product_name'] or ''),
+            })
+        conn.close()
+    except Exception:
+        pass
+    try:
+        for p in (db.get_products(active_only=True) or []):
+            try:
+                p['available'] = db.count_sellable_keys(p['id'])
+            except Exception:
+                p['available'] = 0
+            products.append(p)
+        products = [p for p in products if p.get('available', 0) > 0][:6]
+    except Exception:
+        products = []
+    try:
+        conn = db.get_conn()
+        c = conn.cursor()
+        c.execute("SELECT username, product_name, rating, content FROM store_reviews "
+                  "ORDER BY id DESC LIMIT 3")
+        reviews = [dict(r) for r in c.fetchall()]
+        conn.close()
+    except Exception:
+        reviews = []
+    return {
+        'stats': stats, 'products': products, 'reviews': reviews, 'live': live,
+        'invite': _invite(),
+        'site': _site(),
+    }
+
+
+def _site():
+    env = (os.getenv('STORE_BASE_URL') or '').strip().rstrip('/')
+    if env:
+        return env
+    try:
+        return (str(db.get_setting('dashboard_url', '') or '')
+                or os.getenv('RENDER_EXTERNAL_URL', '') or '').strip().rstrip('/')
+    except Exception:
+        return ''
+
+
+def render():
+    from flask import render_template_string
+    return render_template_string(TEMPLATE, **build_context())
