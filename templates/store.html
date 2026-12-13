@@ -1840,6 +1840,142 @@ h2::after{
     }, true);
   })();
   </script>
+
+{% if page == 'home' %}
+<div id="proCart" class="pro-cart">
+  <div class="pc-left">
+    <span class="pc-dot"></span>
+    <span class="pc-n"><b>{{ cart_count or 0 }}</b>개 담김</span>
+  </div>
+  <div class="pc-sum">{{ fmt(cart_sum or 0) }}<span>P</span></div>
+  <a class="pc-go" href="/store/cart">장바구니 →</a>
+</div>
+<button id="proTop" class="pro-top" aria-label="맨 위로">↑</button>
+{% endif %}
+
+<style id="apex-pro-extra">
+  /* 플로팅 장바구니 바 */
+  .pro-cart{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));z-index:80;
+    transform:translate(-50%,140%);transition:transform .35s cubic-bezier(.2,.7,.2,1),opacity .25s;
+    display:flex;align-items:center;gap:12px;width:min(560px,calc(100% - 24px));
+    padding:11px 12px 11px 15px;border-radius:16px;opacity:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(18,25,35,.97),rgba(8,12,18,.98));
+    border:1px solid rgba(58,214,165,.3);box-shadow:0 22px 50px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(16px)}
+  .pro-cart.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+  .pc-left{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:#a9b6c7}
+  .pc-n b{color:#fff;font-size:14px}
+  .pc-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 rgba(58,214,165,.6);
+    animation:pcPulse 1.8s infinite}
+  @keyframes pcPulse{0%{box-shadow:0 0 0 0 rgba(58,214,165,.55)}70%{box-shadow:0 0 0 8px rgba(58,214,165,0)}100%{box-shadow:0 0 0 0 rgba(58,214,165,0)}}
+  .pc-sum{margin-left:auto;font-size:16px;font-weight:900;letter-spacing:-.03em;color:var(--mint2);font-variant-numeric:tabular-nums}
+  .pc-sum span{font-size:11px;color:var(--dim);font-weight:800;margin-left:2px}
+  .pc-go{flex:0 0 auto;display:inline-flex;align-items:center;height:40px;padding:0 15px;border-radius:11px;
+    font-size:13px;font-weight:900;color:#04241a;background:linear-gradient(135deg,var(--mint2),var(--mint));
+    box-shadow:0 12px 26px -14px rgba(58,214,165,.95)}
+  .pc-go:hover{filter:brightness(1.06)}
+
+  /* 맨 위로 */
+  .pro-top{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:79;
+    width:42px;height:42px;border-radius:13px;border:1px solid var(--line2);cursor:pointer;
+    background:rgba(12,18,26,.92);color:#cfd9e6;font-size:15px;font-weight:900;backdrop-filter:blur(10px);
+    opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s}
+  .pro-top.on{opacity:1;transform:none;pointer-events:auto}
+  .pro-top:hover{background:rgba(22,30,42,.96);border-color:rgba(58,214,165,.4)}
+
+  /* 품절 카드 처리 */
+  .card.is-out{opacity:.72;filter:saturate(.6)}
+  .card.is-out:hover{opacity:.92;filter:saturate(.85)}
+  .card.is-out .price b{color:#9aa6b6}
+  .restock{margin-top:12px;display:flex;align-items:center;justify-content:center;gap:6px;height:38px;border-radius:11px;
+    font-size:12.5px;font-weight:900;color:#f3d189;text-decoration:none;
+    background:rgba(240,199,94,.09);border:1px solid rgba(240,199,94,.3);transition:.18s}
+  .restock:hover{background:rgba(240,199,94,.16)}
+
+  /* 푸터 확장 */
+  .pro-foot{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:22px;width:100%;
+    padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:12px}
+  .pro-foot h4{margin:0 0 8px;font-size:10.5px;letter-spacing:.16em;color:#6f7c8f;font-weight:900}
+  .pro-foot a{display:block;padding:3px 0;color:#8b98ab;font-size:12px;text-decoration:none}
+  .pro-foot a:hover{color:#fff}
+  .pro-foot .pf-brand{font-size:14px;font-weight:900;color:#cfd9e6;margin-bottom:6px}
+  @media(max-width:640px){
+    .pro-cart{bottom:calc(10px + env(safe-area-inset-bottom));padding:10px;gap:9px}
+    .pc-go{height:38px;padding:0 13px;font-size:12.5px}
+    .pro-top{bottom:calc(74px + env(safe-area-inset-bottom));right:12px;width:38px;height:38px}
+    .pro-foot{grid-template-columns:1fr 1fr;gap:16px}
+    .pro-foot>div:first-child{grid-column:1/-1}
+  }
+</style>
+
+<script id="apex-pro-extra-js">
+(function(){
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* 1) 장바구니 플로팅 바 */
+  var bar = document.getElementById('proCart');
+  if (bar) {
+    var n = {{ cart_count or 0 }};
+    if (n > 0) setTimeout(function(){ bar.classList.add('on'); }, 420);
+    document.addEventListener('click', function(e){
+      var b = e.target.closest && e.target.closest('form[action="/store/cart/add"] button');
+      if (b) bar.classList.add('on');
+    }, true);
+  }
+
+  /* 2) 맨 위로 */
+  var top = document.getElementById('proTop');
+  if (top) {
+    var onS = function(){ top.classList.toggle('on', (window.scrollY || 0) > 620); };
+    window.addEventListener('scroll', onS, {passive:true}); onS();
+    top.addEventListener('click', function(){ window.scrollTo({top:0, behavior: reduce ? 'auto' : 'smooth'}); });
+  }
+
+  /* 3) 품절 카드 흐림 + 입고 알림 */
+  document.querySelectorAll('.grid .card').forEach(function(card){
+    if (card.querySelector('.pill.out')) {
+      card.classList.add('is-out');
+      if (!card.querySelector('.restock')) {
+        var a = document.createElement('a');
+        a.className = 'restock';
+        a.href = '/store/stock';
+        a.textContent = '🔔 입고 알림 신청';
+        card.appendChild(a);
+      }
+    }
+  });
+
+  /* 4) 푸터 확장 */
+  var foot = document.querySelector('footer');
+  if (foot && !foot.querySelector('.pro-foot')) {
+    var wrap = document.createElement('div');
+    wrap.className = 'pro-foot';
+    wrap.innerHTML =
+      '<div><div class="pf-brand">APEX 로블쿠키</div>' +
+      '<div style="font-size:11.5px;color:#6f7c8f;line-height:1.8">로블록스 쿠키 자동 판매 · 24시간 무인 운영<br>결제 즉시 자동 배송</div></div>' +
+      '<div><h4>STORE</h4><a href="/store">전체 상품</a><a href="/store/tiers">등급 혜택</a>' +
+      '<a href="/store/reviews">구매 후기</a><a href="/store/me">내 정보</a></div>' +
+      '<div><h4>HELP</h4><a href="/store/stock">재고 요청</a><a href="/store/cart">장바구니</a>' +
+      '<a href="/">홈</a></div>';
+    foot.insertBefore(wrap, foot.firstChild);
+  }
+
+  /* 5) 정렬/검색 툴바 스티키 */
+  var sort = document.getElementById('sortSel');
+  if (sort && sort.parentElement && sort.parentElement.parentElement) {
+    var host = sort.parentElement.parentElement;
+    if (host.tagName !== 'MAIN' && host.tagName !== 'BODY') {
+      host.style.position = 'sticky';
+      host.style.top = '64px';
+      host.style.zIndex = '38';
+      host.style.backdropFilter = 'blur(14px)';
+      host.style.background = 'rgba(5,7,12,.86)';
+      host.style.borderRadius = '14px';
+      host.style.padding = '9px 10px';
+    }
+  }
+})();
+</script>
 </body>
 </html>
 

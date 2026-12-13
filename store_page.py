@@ -422,11 +422,30 @@ def index():
             pass
     stats['last'] = _last or '-'
 
+    # 장바구니 요약 (플로팅 바 / 배지용)
+    cart = dict(session.get('cart') or {})
+    cart_count, cart_sum = 0, 0
+    if cart:
+        _pmap = {int(p['id']): p for p in products}
+        for _pid, _q in cart.items():
+            try:
+                _p = _pmap.get(int(_pid))
+                if not _p:
+                    continue
+                _unit = int(_p['price'] or 0)
+                if rate:
+                    _unit = max(0, round(_unit * (100 - rate) / 100))
+                cart_count += int(_q)
+                cart_sum += _unit * int(_q)
+            except Exception:
+                continue
+
     return render_template_string(
         TEMPLATE, page='home', me=me, products=products, cats=cats, rate=rate, fmt=_fmt,
         csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
         base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
         hot_ids=hot_ids, live=live, stats=stats,
+        cart_count=cart_count, cart_sum=cart_sum,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
