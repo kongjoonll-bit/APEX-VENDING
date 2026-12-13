@@ -1987,7 +1987,8 @@ h2::after{
   }
 
   /* ══════════ HOT / 할인 배지 프리미엄 ══════════ */
-  .thumb .hit{position:absolute;top:10px;left:10px;z-index:3;display:inline-flex;align-items:center;gap:5px;
+  .thumb .hit{position:absolute;top:10px;left:10px;right:auto;width:auto;max-width:calc(100% - 20px);
+    display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
     height:26px;padding:0 10px;border-radius:9px;font-size:11px;font-weight:900;letter-spacing:.02em;
     color:#fff;background:linear-gradient(135deg,#ff5a5f,#c81e2b);
     box-shadow:0 10px 22px -10px rgba(200,30,43,.95),inset 0 1px 0 rgba(255,255,255,.32);
@@ -1999,8 +2000,13 @@ h2::after{
   .thumb .hit svg{width:13px;height:13px;flex:0 0 auto}
   .thumb .hit.disc{background:linear-gradient(135deg,#ff8a45,#e02b46 55%,#ab1024);padding:0 9px}
   .thumb .hit.sold{left:auto;right:10px;background:linear-gradient(135deg,#4b5563,#333c4a);
-    color:#e5e7eb;box-shadow:0 8px 18px -12px rgba(0,0,0,.9)}
+    color:#e5e7eb;box-shadow:0 8px 18px -12px rgba(0,0,0,.9);height:24px;font-size:10px;padding:0 8px}
   .thumb .hit.sold::after{display:none}
+  @media(max-width:640px){
+    .thumb .hit{top:8px;left:8px;right:auto;height:23px;font-size:10px;padding:0 8px}
+    .thumb .hit svg{width:11px;height:11px}
+    .thumb .hit.sold{left:auto;right:8px;height:21px;font-size:9px}
+  }
   .price s{color:#6b7788;font-size:12px;font-weight:700;text-decoration-thickness:1px}
   .price b{color:#fff}
 
