@@ -1365,7 +1365,10 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
   function render(){
     document.getElementById('pdQ').value=qty;
     document.getElementById('pdQtyIn').value=qty;
-    document.getElementById('pdPrice').textContent=fmt(cur.price*qty)+'원';
+    var _o=Number(cur.orig||cur.price||0), _d=Number(cur.disc||0);
+    document.getElementById('pdPrice').innerHTML =
+      (_d>0 ? '<s style="font-size:14px;color:#7c8797;font-weight:800;margin-right:8px">'+fmt(_o*qty)+'원</s>' : '') +
+      fmt(cur.price*qty)+'원';
     document.getElementById('pdBuy').disabled=(cur.stock<=0);
     document.getElementById('pdBuy').textContent=(cur.stock<=0)?'품절':'구매';
   }
@@ -1378,6 +1381,8 @@ body.scrolled .nav-in{padding-top:9px;padding-bottom:9px}
     card.addEventListener('click', function(ev){
       if(ev.target.closest('form')) return;
       cur={id:card.dataset.id, name:card.dataset.name, price:Number(card.dataset.price||0),
+           orig:Number(card.dataset.orig||card.dataset.price||0),
+           disc:Number(card.dataset.disc||0),
            stock:Number(card.dataset.stock||0), img:card.dataset.img};
       qty=1;
       document.getElementById('pdName').textContent=cur.name;
@@ -2040,6 +2045,61 @@ h2::after{
   body.xmas .sec-head h2:before{background:linear-gradient(90deg,#e02b46,transparent)}
   body.xmas .cat.on{background:linear-gradient(135deg,#ff8a8a,#e02b46);color:#fff}
   body.xmas footer{border-top-color:rgba(224,43,70,.22)}
+
+  /* ══════════ XMAS v2 — 확실하게 티 나게 ══════════ */
+  body.xmas{background:
+      radial-gradient(1000px 560px at 10% -8%, rgba(224,43,70,.24), transparent 62%),
+      radial-gradient(900px 520px at 98% -2%, rgba(47,191,143,.20), transparent 62%),
+      linear-gradient(180deg,#08130e 0%,#05070c 52%,#0a0d11 100%)}
+  body.xmas .bgwrap:before{background:radial-gradient(circle,#e02b46,transparent 62%)!important}
+  body.xmas .bgwrap:after{background:radial-gradient(circle,#2fbf8f,transparent 62%)!important}
+  body.xmas::after{inset:-30% 0 0;opacity:.9;
+    background-image:
+      radial-gradient(3.4px 3.4px at 8% 12%, #fff, transparent 60%),
+      radial-gradient(2.6px 2.6px at 22% 34%, rgba(255,255,255,.95), transparent 60%),
+      radial-gradient(3px 3px at 37% 6%, #fff, transparent 60%),
+      radial-gradient(2.2px 2.2px at 51% 28%, rgba(255,255,255,.92), transparent 60%),
+      radial-gradient(3.6px 3.6px at 66% 14%, #fff, transparent 60%),
+      radial-gradient(2.4px 2.4px at 79% 38%, rgba(255,255,255,.9), transparent 60%),
+      radial-gradient(3px 3px at 91% 8%, #fff, transparent 60%),
+      radial-gradient(2px 2px at 15% 58%, rgba(255,255,255,.85), transparent 60%),
+      radial-gradient(3.2px 3.2px at 44% 62%, #fff, transparent 60%),
+      radial-gradient(2.4px 2.4px at 72% 58%, rgba(255,255,255,.88), transparent 60%);
+    background-size:300px 300px,360px 360px,280px 280px,340px 340px,320px 320px,380px 380px,300px 300px,420px 420px,360px 360px,400px 400px;
+    animation:xsnow 13s linear infinite}
+  body.xmas nav{position:relative}
+  body.xmas nav::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;pointer-events:none;
+    background:repeating-linear-gradient(90deg,#c81e2b 0 14px,#1d9c74 14px 28px,#f0c75e 28px 34px);
+    opacity:.9;box-shadow:0 3px 14px rgba(200,30,43,.35)}
+  body.xmas nav::before{content:"";position:absolute;left:0;right:0;bottom:-13px;height:14px;pointer-events:none;
+    background-image:
+      radial-gradient(circle at 18px 2px,#e02b46 5px,transparent 5.6px),
+      radial-gradient(circle at 52px 6px,#1d9c74 5px,transparent 5.6px),
+      radial-gradient(circle at 86px 2px,#f0c75e 5px,transparent 5.6px);
+    background-size:104px 14px;background-repeat:repeat-x;opacity:.95}
+  body.xmas .brand i{position:relative}
+  body.xmas .brand i::after{content:"";position:absolute;top:-10px;left:50%;width:17px;height:12px;
+    transform:translateX(-50%) rotate(-14deg);
+    background:linear-gradient(180deg,#ff5a5f,#c81e2b);border-radius:12px 12px 4px 4px;
+    box-shadow:inset 0 -3px 0 rgba(255,255,255,.9),0 2px 6px rgba(0,0,0,.45)}
+  body.xmas .brand i::before{content:"";position:absolute;top:-13px;right:-3px;width:6px;height:6px;border-radius:50%;
+    background:#fff;box-shadow:0 0 6px rgba(255,255,255,.9)}
+  body.xmas .btn-primary{background:linear-gradient(135deg,#ff8080,#c81e2b);color:#fff;
+    box-shadow:0 16px 34px -16px rgba(224,43,70,.9),inset 0 1px 0 rgba(255,255,255,.4)}
+  body.xmas .btn-gold{background:linear-gradient(135deg,#ffe1a0,#e0a83a);color:#2a1d00}
+  body.xmas .hero2-kicker{color:#ffb3b3!important}
+  body.xmas .hero2 h1 span{background:linear-gradient(120deg,#ff7b7b,#f0c75e 52%,#2fbf8f)}
+  body.xmas .card{position:relative}
+  body.xmas .card::after{content:"";position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:50%;
+    background:radial-gradient(circle at 32% 30%,#ffe0e0,#e02b46);box-shadow:0 0 10px rgba(224,43,70,.85);
+    pointer-events:none;z-index:2}
+  body.xmas .sec-head h2{color:#ffe9c9}
+  .xmas-note{margin:10px 0 0;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;
+    letter-spacing:.04em;color:#ffd9a8;border:1px solid rgba(240,199,94,.35);background:rgba(224,43,70,.14);
+    padding:8px 14px;border-radius:999px}
+  .xmas-note::before{content:"";width:8px;height:8px;border-radius:50%;background:#e02b46;
+    box-shadow:0 0 0 4px rgba(224,43,70,.18);animation:pcPulse 1.8s infinite}
+
 </style>
 
 <script id="apex-pro-extra-js">
@@ -2177,6 +2237,27 @@ h2::after{
     *,*::before,*::after{animation:none!important;transition:none!important}
   }
 </style>
+
+<script id="xmas-extras">
+(function(){
+  if (!document.body.classList.contains('xmas')) return;
+  var bar = document.querySelector('.xmas-bar');
+  if (bar) {
+    var now = new Date(), y = now.getFullYear();
+    var x = new Date(y, 11, 25, 0, 0, 0);
+    if (now > new Date(y, 11, 25, 23, 59, 59)) x = new Date(y + 1, 11, 25);
+    var days = Math.max(0, Math.ceil((x - now) / 86400000));
+    bar.textContent = 'MERRY CHRISTMAS \u00b7 \uc5f0\ub9d0 \ud55c\uc815 \ud560\uc778 \uc9c4\ud589\uc911 \u00b7 D-' + days;
+  }
+  var h1 = document.querySelector('.hero2 h1, .hero h1, main h1');
+  if (h1 && !document.querySelector('.xmas-note')) {
+    var n = document.createElement('div');
+    n.className = 'xmas-note';
+    n.textContent = '\ud06c\ub9ac\uc2a4\ub9c8\uc2a4 \ud55c\uc815 \ucd5c\ub300 15% \ud560\uc778 \uc9c4\ud589\uc911';
+    h1.parentNode.insertBefore(n, h1.nextSibling);
+  }
+})();
+</script>
 </body>
 </html>
 

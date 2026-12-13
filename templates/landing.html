@@ -323,6 +323,44 @@ footer{position:relative;z-index:2;padding:40px 0 48px;color:var(--dim);font-siz
   body.xmas .logo .dot{background:linear-gradient(135deg,#ff8a8a,#e02b46);color:#fff}
   body.xmas .btn.p{background:linear-gradient(135deg,#ff8a8a,#e02b46);color:#fff;box-shadow:0 16px 36px rgba(224,43,70,.35)}
 </style>
+
+<style id="xmas2">
+  body.xmas{background:
+    radial-gradient(1000px 560px at 8% -8%, rgba(224,43,70,.26), transparent 62%),
+    radial-gradient(900px 520px at 98% -2%, rgba(47,191,143,.20), transparent 62%),
+    linear-gradient(180deg,#08130e 0%,#05070c 52%,#0a0d11 100%)}
+  body.xmas nav{position:relative}
+  body.xmas nav::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;pointer-events:none;
+    background:repeating-linear-gradient(90deg,#c81e2b 0 14px,#1d9c74 14px 28px,#f0c75e 28px 34px);
+    opacity:.9;box-shadow:0 3px 14px rgba(200,30,43,.35)}
+  body.xmas nav::before{content:"";position:absolute;left:0;right:0;bottom:-13px;height:14px;pointer-events:none;
+    background-image:
+      radial-gradient(circle at 18px 2px,#e02b46 5px,transparent 5.6px),
+      radial-gradient(circle at 52px 6px,#1d9c74 5px,transparent 5.6px),
+      radial-gradient(circle at 86px 2px,#f0c75e 5px,transparent 5.6px);
+    background-size:104px 14px;background-repeat:repeat-x;opacity:.95}
+  body.xmas .logo .dot{position:relative}
+  body.xmas .logo .dot::after{content:"";position:absolute;top:-9px;left:50%;width:15px;height:11px;
+    transform:translateX(-50%) rotate(-14deg);background:linear-gradient(180deg,#ff5a5f,#c81e2b);
+    border-radius:11px 11px 3px 3px;box-shadow:inset 0 -3px 0 rgba(255,255,255,.9),0 2px 6px rgba(0,0,0,.45)}
+  body.xmas .card,body.xmas .hcard{position:relative}
+  body.xmas .hcard::after{content:"";position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;
+    background:radial-gradient(circle at 32% 30%,#ffe0e0,#e02b46);box-shadow:0 0 10px rgba(224,43,70,.85)}
+  body.xmas .feat .ico{background:rgba(224,43,70,.12);border-color:rgba(224,43,70,.28);color:#ffb3b3}
+  body.xmas .sec-h h2,body.xmas .cta h2{color:#ffe9c9}
+  body.xmas::after{inset:-30% 0 0;opacity:.8;
+    background-image:
+      radial-gradient(3.2px 3.2px at 9% 14%, #fff, transparent 60%),
+      radial-gradient(2.4px 2.4px at 26% 36%, rgba(255,255,255,.95), transparent 60%),
+      radial-gradient(3px 3px at 41% 8%, #fff, transparent 60%),
+      radial-gradient(2.2px 2.2px at 57% 30%, rgba(255,255,255,.9), transparent 60%),
+      radial-gradient(3.4px 3.4px at 71% 12%, #fff, transparent 60%),
+      radial-gradient(2.4px 2.4px at 85% 34%, rgba(255,255,255,.9), transparent 60%),
+      radial-gradient(2.8px 2.8px at 33% 64%, #fff, transparent 60%),
+      radial-gradient(2.2px 2.2px at 68% 60%, rgba(255,255,255,.85), transparent 60%);
+    background-size:300px 300px,350px 350px,280px 280px,330px 330px,310px 310px,380px 380px,420px 420px,360px 360px;
+    animation:xsnow 13s linear infinite}
+</style>
 </head>
 <body class="{% if xmas %}xmas{% endif %}">
 {% if xmas %}<div class="xmas-bar">MERRY CHRISTMAS · 연말 한정 할인 진행중</div>{% endif %}
@@ -639,5 +677,18 @@ footer{position:relative;z-index:2;padding:40px 0 48px;color:var(--dim);font-siz
   ::-webkit-scrollbar-thumb:hover{background:rgba(58,214,165,.45);background-clip:content-box}
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+
+<script id="xmas-extras">
+(function(){
+  if (!document.body.classList.contains('xmas')) return;
+  var bar = document.querySelector('.xmas-bar');
+  if (!bar) return;
+  var now = new Date(), y = now.getFullYear();
+  var x = new Date(y, 11, 25, 0, 0, 0);
+  if (now > new Date(y, 11, 25, 23, 59, 59)) x = new Date(y + 1, 11, 25);
+  var days = Math.max(0, Math.ceil((x - now) / 86400000));
+  bar.textContent = 'MERRY CHRISTMAS \u00b7 \uc5f0\ub9d0 \ud55c\uc815 \ud560\uc778 \uc9c4\ud589\uc911 \u00b7 D-' + days;
+})();
+</script>
 </body>
 </html>
