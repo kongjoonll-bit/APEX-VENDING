@@ -1401,11 +1401,20 @@ def api_delete_key(kid):
 @login_required
 def api_get_orders():
     status = request.args.get('status')
+    source = (request.args.get('source') or '').strip().lower()
     include_keys = request.args.get('include_keys', 'false').lower() == 'true'
     if include_keys:
         orders = db.get_orders_with_keys(status=status, limit=200)
     else:
         orders = db.get_orders(status=status, limit=200)
+    # 웹/봇 분리 필터
+    for o in orders:
+        try:
+            o['source'] = (o.get('source') or 'bot')
+        except Exception:
+            pass
+    if source in ('web', 'bot'):
+        orders = [o for o in orders if str(o.get('source') or 'bot') == source]
     return jsonify(orders)
 
 @app.route('/api/orders/<int:oid>/key', methods=['GET'])

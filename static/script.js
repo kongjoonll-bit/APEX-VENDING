@@ -148,9 +148,13 @@ async function loadOrders() {
   if (!box) return;
   const statusEl = document.getElementById('order-filter');
   const status = statusEl ? statusEl.value : '';
+  const srcEl = document.getElementById('order-source-filter');
+  const src = srcEl ? srcEl.value : '';
   box.innerHTML = '<p style="color:#8b96a8;text-align:center;padding:20px;">불러오는 중...</p>';
   try {
-    const url = '/api/orders?include_keys=true' + (status ? '&status=' + encodeURIComponent(status) : '');
+    const url = '/api/orders?include_keys=true'
+      + (status ? '&status=' + encodeURIComponent(status) : '')
+      + (src ? '&source=' + encodeURIComponent(src) : '');
     const orders = await Apex.get(url);
     if (!orders.length) {
       box.innerHTML = '<p style="color:#8b96a8;text-align:center;padding:20px;">주문이 없습니다.</p>';
@@ -170,8 +174,13 @@ async function loadOrders() {
                   '<button class="btn btn-danger btn-sm" onclick="cancelOrder(' + o.id + ')">취소</button>';
       }
       const badge = STATUS_BADGE[o.status] || '';
+      const isWeb = String(o.source || 'bot') === 'web';
+      const srcBadge = isWeb
+        ? '<span class="badge" style="background:rgba(58,214,165,.16);color:#7ff0bb;">웹</span>'
+        : '<span class="badge" style="background:rgba(148,163,184,.16);color:#cbd5e1;">봇</span>';
       return '<tr>' +
         '<td>#' + o.id + '</td>' +
+        '<td>' + srcBadge + '</td>' +
         '<td>' + esc(o.username) + '</td>' +
         '<td>' + esc(o.product_name) + '</td>' +
         '<td>' + fmt(o.amount) + '원</td>' +
@@ -182,7 +191,7 @@ async function loadOrders() {
         '</tr>';
     }).join('');
     box.innerHTML = '<table><thead><tr>' +
-      '<th>주문</th><th>구매자</th><th>상품</th><th>금액</th><th>시간</th><th>상태</th><th>지급 내용</th><th>작업</th>' +
+      '<th>주문</th><th>경로</th><th>구매자</th><th>상품</th><th>금액</th><th>시간</th><th>상태</th><th>지급 내용</th><th>작업</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table>';
   } catch (err) {
     box.innerHTML = '<p style="color:#FF5C6C;text-align:center;padding:20px;">' + esc(err.message) + '</p>';

@@ -914,6 +914,11 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
             <div class="card">
                 <h3><i class="fas fa-shopping-cart"></i> 주문 내역</h3>
                 <div class="filter-bar">
+                    <select id="order-source-filter">
+                        <option value="">웹+봇 전체</option>
+                        <option value="web">웹 구매</option>
+                        <option value="bot">봇 구매</option>
+                    </select>
                     <select id="order-filter">
                         <option value="">전체</option>
                         <option value="pending">대기중</option>
@@ -2612,5 +2617,57 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
   });
 })();
 </script>
+<style id="settings-split-css">
+  .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
+    border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
+  .settings-split button{border:1px solid rgba(148,163,184,.2);background:rgba(255,255,255,.04);color:#aeb9c8;
+    font-size:12.5px;font-weight:900;padding:9px 15px;border-radius:10px;cursor:pointer;transition:.18s}
+  .settings-split button:hover{color:#fff;border-color:rgba(148,163,184,.35)}
+  .settings-split button.on{background:linear-gradient(135deg,#3ad6a5,#1a9d78);color:#04241a;border-color:transparent;
+    box-shadow:0 10px 22px -14px rgba(58,214,165,.9)}
+</style>
+
+<script id="settings-split">
+(function(){
+  function ready(fn){ if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
+  ready(function(){
+    var tab = document.getElementById('tab-settings');
+    if (!tab || document.getElementById('settingsSplitBar')) return;
+
+    var WEB = ['입금 계좌', '실적 표기', '테마', '시스템', '스토어', '웹'];
+    var BOT = ['봇 설정', '자동입금', '쿠키', '역할', '청소', '디스코드', '입금로그', '재고'];
+    var cards = Array.prototype.slice.call(tab.querySelectorAll('.card'));
+    cards.forEach(function(c){
+      var t = (c.textContent || '');
+      var isWeb = WEB.some(function(k){ return t.indexOf(k) >= 0; });
+      var isBot = BOT.some(function(k){ return t.indexOf(k) >= 0; });
+      c.dataset.sect = (!isWeb && !isBot) ? 'both' : (isWeb && isBot ? 'both' : (isWeb ? 'web' : 'bot'));
+    });
+
+    var bar = document.createElement('div');
+    bar.id = 'settingsSplitBar';
+    bar.className = 'settings-split';
+    bar.innerHTML = '<button data-f="all" class="on">전체</button>' +
+                    '<button data-f="web">웹 스토어 설정</button>' +
+                    '<button data-f="bot">봇 설정</button>';
+    tab.insertBefore(bar, tab.firstChild);
+
+    function apply(f){
+      cards.forEach(function(c){
+        var s = c.dataset.sect || 'both';
+        c.style.display = (f === 'all' || s === f || s === 'both') ? '' : 'none';
+      });
+    }
+    bar.addEventListener('click', function(e){
+      var b = e.target.closest('button[data-f]');
+      if (!b) return;
+      bar.querySelectorAll('button').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      apply(b.getAttribute('data-f'));
+    });
+  });
+})();
+</script>
+
 </body>
 </html>

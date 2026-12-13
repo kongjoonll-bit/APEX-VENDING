@@ -379,8 +379,8 @@ def purchase_ref(order_id, user_id=""):
 def purchase_spec(brand, product, category, amount, buyer,
                   quantity=1, discount=0, order_id="", user_id="",
                   purchase_id=None, at=None, description="",
-                  tier_name="", discount_rate=0):
-    """구매 완료 카드 스펙"""
+                  tier_name="", discount_rate=0, channel=""):
+    """구매 완료 카드 스펙 (channel: '웹 구매' / '봇 구매')"""
     category = (str(category or "").strip() or "기타")
     product = str(product or "상품")
     quantity = max(1, int(quantity or 1))
@@ -396,9 +396,13 @@ def purchase_spec(brand, product, category, amount, buyer,
     desc = " ".join(str(description or "").split())
     rows = [
         ("구매자", str(buyer or "구매자")),
+    ]
+    if str(channel or "").strip():
+        rows.append(("경로", str(channel).strip()))
+    rows.extend([
         ("카테고리", category),
         ("상품", product),
-    ]
+    ])
     if desc:
         rows.append(("설명", desc))
     # 할인 표기: 등급명 + 할인율 (예: SVIP 10% (-550원))

@@ -265,22 +265,89 @@ def _discord_post(channel_id, embed=None, content=None):
         return False
 
 
-def _notify_purchase(order_id, user_name, product, amount, qty=1):
-    cid = str(db.get_setting('purchase_log_channel_id', '') or '').strip()
+def _purchase_card_png(user_name, product, amount, qty, order_id, uid,
+                       category="", description="", discount=0, tier_name="", rate=0):
+    """웹 구매 카드 PNG (봇과 같은 디자인 · '웹 구매' 표기)"""
+    try:
+        import card_render as _cards
+        spec = _cards.purchase_spec(
+            brand="APEX VENDING", product=product, category=category or "기타",
+            amount=amount, buyer=user_name, quantity=qty, discount=discount,
+            order_id=order_id, user_id=str(uid or ""), description=description,
+            tier_name=tier_name, discount_rate=rate, channel="웹 구매")
+        return _cards.render_card(spec)
+    except Exception as ex:
+        logger.warning(f"[store] purchase card: {ex}")
+        return None
+
+
+def _discord_post_file(channel_id, png, embed, filename="receipt.png"):
+    token = (os.getenv("DISCORD_TOKEN") or "").strip()
+    if not token:
+        try:
+            token = str(db.get_setting("discord_token", "") or "").strip()
+        except Exception:
+            token = ""
+    cid = str(channel_id or "").strip()
+    if not token or not cid.isdigit() or not png:
+        return False
+    try:
+        payload = {"embeds": [dict(embed)]}
+        r = requests.post(
+            f"https://discord.com/api/v10/channels/{cid}/messages",
+            headers={"Authorization": f"Bot {token}"},
+            data={"payload_json": json.dumps(payload)},
+            files={"files[0]": (filename, png, "image/png")}, timeout=25)
+        return r.status_code in (200, 201)
+    except Exception as ex:
+        logger.warning(f"[store] discord file post: {ex}")
+        return False
+
+
+def _notify_purchase(order_id, user_name, product, amount, qty=1, uid="", pid=None):
+    """구매 완료 알림 — 봇과 동일한 이미지 카드(웹 구매)"""
+    cid = str(db.get_setting("purchase_log_channel_id", "") or "").strip()
     if not cid.isdigit():
         return
-    _discord_post(cid, content=None, embed={
-        'title': '웹 구매 완료',
-        'description': f"**{user_name}** 님이 웹 스토어에서 구매했습니다.",
-        'color': 0x3AD6A5,
-        'fields': [
-            {'name': '▸ 주문', 'value': f'#{order_id}', 'inline': True},
-            {'name': '▸ 상품', 'value': str(product), 'inline': True},
-            {'name': '▸ 수량', 'value': f'{qty}개', 'inline': True},
-            {'name': '▸ 결제', 'value': f'{_fmt(amount)}P', 'inline': True},
-            {'name': '▸ 경로', 'value': '웹 스토어', 'inline': True},
+    category, desc, tier_name, rate, disc = "", "", "", 0, 0
+    try:
+        row = db.get_product(pid) if pid else None
+        if row:
+            category = str(row.get("category") or "")
+            desc = str(row.get("description") or "")
+            orig = int(row.get("price") or 0) * int(qty or 1)
+            disc = max(0, orig - int(amount or 0))
+    except Exception:
+        pass
+    try:
+        t = db.get_user_tier(str(uid)) if uid else None
+        if t:
+            tier_name = str(t.get("name") or "")
+            rate = int(t.get("discount") or 0)
+    except Exception:
+        pass
+    png = _purchase_card_png(user_name, product, amount, qty, order_id, uid,
+                             category=category, description=desc,
+                             discount=disc, tier_name=tier_name, rate=rate)
+    if png:
+        _discord_post_file(cid, png, {
+            "color": 0x3AD6A5,
+            "author": {"name": "APEX VENDING · 웹 구매"},
+            "image": {"url": "attachment://receipt.png"},
+        })
+        return
+    _discord_post(cid, embed={
+        "title": "웹 구매 완료",
+        "description": f"**{user_name}** 님이 웹 스토어에서 구매했습니다.",
+        "color": 0x3AD6A5,
+        "fields": [
+            {"name": "▸ 주문", "value": f"#{order_id}", "inline": True},
+            {"name": "▸ 상품", "value": str(product), "inline": True},
+            {"name": "▸ 수량", "value": f"{qty}개", "inline": True},
+            {"name": "▸ 결제", "value": f"{_fmt(int(amount or 0))}P", "inline": True},
+            {"name": "▸ 경로", "value": "웹 구매", "inline": True},
         ],
-        'footer': {'text': 'APEX VENDING · WEB'},
+        "footer": {"text": "APEX VENDING · WEB"},
     })
 
 
@@ -901,7 +968,7 @@ def do_buy(pid):
         if total > 0 and not db.deduct_balance(uid, total, trans_type='purchase',
                                                description=f"웹 구매 {product['name']} x{qty}"):
             return redirect(url_for('store.index', err='point'))
-        order_id = db.create_order(uid, name, pid, product['name'], total)
+        order_id = db.create_order(uid, name, pid, product['name'], total, source='web')
     except Exception as ex:
         logger.warning(f"[store] order fail: {ex}")
         return redirect(url_for('store.index', err='order'))
@@ -965,7 +1032,7 @@ def do_buy(pid):
         except Exception as ex:
             logger.warning(f"[store] delivery fail: {ex}")
 
-    _notify_purchase(order_id, name, product['name'], total, len(keys))
+    _notify_purchase(order_id, name, product['name'], total, len(keys), uid=str(uid), pid=pid)
     try:
         session['store_deliveries'] = (links + (session.get('store_deliveries') or []))[:10]
     except Exception:
@@ -1315,7 +1382,7 @@ def _do_purchase(uid, name, pid, qty=1):
         if total > 0 and not db.deduct_balance(uid, total, trans_type='purchase',
                                                description=f"웹 구매 {product['name']} x{qty}"):
             return False, [], 'point'
-        order_id = db.create_order(uid, name, pid, product['name'], total)
+        order_id = db.create_order(uid, name, pid, product['name'], total, source='web')
     except Exception as ex:
         logger.warning(f"[store] cart order: {ex}")
         return False, [], 'order'
@@ -1366,7 +1433,7 @@ def _do_purchase(uid, name, pid, qty=1):
             links.append({'url': f"/p/{token}", 'pin': pin, 'name': product['name']})
         except Exception as ex:
             logger.warning(f"[store] cart delivery: {ex}")
-    _notify_purchase(order_id, name, product['name'], total, len(keys))
+    _notify_purchase(order_id, name, product['name'], total, len(keys), uid=str(uid), pid=pid)
     return True, links, ''
 
 
@@ -1567,6 +1634,26 @@ def do_review():
 
     cid = str(db.get_setting('review_channel_id', '') or '').strip()
     if cid.isdigit():
+        # 봇과 동일한 이미지 카드로 게시 (웹 후기)
+        _png = None
+        try:
+            import card_render as _cards
+            _spec = _cards.review_spec(
+                brand='APEX VENDING',
+                user=session.get('store_name') or 'user',
+                product=pname or '상품',
+                category='웹 스토어',
+                stars=rating,
+                ticket_no='WEB-%05d' % (int(time.time()) % 100000),
+                text=content[:400])
+            _png = _cards.render_card(_spec)
+        except Exception as _e:
+            logger.warning(f"[store] review card: {_e}")
+        if _png and _discord_post_file(cid, _png, {
+                'color': 0xE6B64A,
+                'author': {'name': 'APEX VENDING · 웹 후기'},
+                'image': {'url': 'attachment://review.png'}}, filename='review.png'):
+            return redirect(url_for('store.reviews_page', ok='review'))
         _discord_post(cid, embed={
             'title': '새 후기 (웹)',
             'description': content[:600],

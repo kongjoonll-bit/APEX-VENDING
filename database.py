@@ -122,6 +122,12 @@ def init_db():
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )''')
     
+    # 주문 출처(웹/봇) 컬럼 보장
+    try:
+        c.execute("ALTER TABLE orders ADD COLUMN source TEXT DEFAULT 'bot'")
+    except Exception:
+        pass
+
     # Add category column if not exists (migration for existing DBs)
     try:
         c.execute('ALTER TABLE products ADD COLUMN category TEXT DEFAULT \'\'')
@@ -756,12 +762,12 @@ def count_cookie_status(product_id=None):
     }
 
 # ============ ORDERS ============
-def create_order(user_id, username, product_id, product_name, amount):
+def create_order(user_id, username, product_id, product_name, amount, source='bot'):
     conn = get_conn()
     c = conn.cursor()
-    c.execute('''INSERT INTO orders (user_id, username, product_id, product_name, amount, status)
-                 VALUES (?, ?, ?, ?, ?, 'pending')''',
-              (user_id, username, product_id, product_name, amount))
+    c.execute('''INSERT INTO orders (user_id, username, product_id, product_name, amount, status, source)
+                 VALUES (?, ?, ?, ?, ?, 'pending', ?)''',
+              (user_id, username, product_id, product_name, amount, (source or 'bot')))
     conn.commit()
     oid = c.lastrowid
     conn.close()
