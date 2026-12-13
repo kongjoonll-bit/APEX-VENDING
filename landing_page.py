@@ -110,7 +110,8 @@ def _bg_ctx():
                 url = '/bg?v=' + (stamp or '1')
     except Exception:
         pass
-    return {'bg_url': url, 'bg_opacity': opacity, 'bg_blur': blur}
+    has_bg = bool(url) and ('/bg?v=' in url)
+    return {'bg_url': url, 'bg_opacity': opacity, 'bg_blur': blur, 'has_bg': has_bg}
 
 
 def _xmas_on():
