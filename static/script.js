@@ -237,6 +237,8 @@ function openProductModal() {
   document.getElementById('product-desc').value = '';
   document.getElementById('product-category').value = '';
   document.getElementById('product-active').value = '1';
+  var _d = document.getElementById('product-discount'); if (_d) _d.value = '0';
+  var _h = document.getElementById('product-hot'); if (_h) _h.checked = false;
   document.getElementById('product-modal-title').textContent = '상품 추가';
   openModal('product-modal');
 }
@@ -252,6 +254,8 @@ async function editProduct(id) {
     document.getElementById('product-desc').value = p.description || '';
     document.getElementById('product-category').value = p.category || '';
     document.getElementById('product-active').value = String(p.active ? 1 : 0);
+    var _d = document.getElementById('product-discount'); if (_d) _d.value = Number(p.discount || 0);
+    var _h = document.getElementById('product-hot'); if (_h) _h.checked = Number(p.hot || 0) === 1;
     document.getElementById('product-modal-title').textContent = '상품 수정';
     openModal('product-modal');
   } catch (err) {
@@ -261,12 +265,16 @@ async function editProduct(id) {
 
 async function saveProduct() {
   const id = document.getElementById('product-id').value;
+  const _discEl = document.getElementById('product-discount');
+  const _hotEl = document.getElementById('product-hot');
   const payload = {
     name: document.getElementById('product-name').value.trim(),
     price: Number(document.getElementById('product-price').value || 0),
     description: document.getElementById('product-desc').value.trim(),
     category: document.getElementById('product-category').value.trim(),
-    active: Number(document.getElementById('product-active').value)
+    active: Number(document.getElementById('product-active').value),
+    discount: _discEl ? Math.max(0, Math.min(95, Number(_discEl.value || 0))) : 0,
+    hot: (_hotEl && _hotEl.checked) ? 1 : 0
   };
   if (!payload.name || payload.price <= 0) {
     showToast('상품명과 가격을 확인해주세요.', 'error');

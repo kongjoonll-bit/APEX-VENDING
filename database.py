@@ -127,6 +127,13 @@ def init_db():
         c.execute('ALTER TABLE products ADD COLUMN category TEXT DEFAULT \'\'')
     except:
         pass  # column already exists
+
+    # 할인율(%) · HOT 수동 지정 (마이그레이션)
+    for _pcol in ('discount INTEGER DEFAULT 0', 'hot INTEGER DEFAULT 0'):
+        try:
+            c.execute(f'ALTER TABLE products ADD COLUMN {_pcol}')
+        except Exception:
+            pass
     
     # Keys table (텍스트 키 + 파일 재고 지원)
     c.execute('''CREATE TABLE IF NOT EXISTS keys (
@@ -460,7 +467,8 @@ def get_product(pid):
     conn.close()
     return dict(row) if row else None
 
-def update_product(pid, name=None, price=None, description=None, stock=None, active=None, category=None):
+def update_product(pid, name=None, price=None, description=None, stock=None, active=None, category=None,
+                   discount=None, hot=None):
     conn = get_conn()
     c = conn.cursor()
     product = get_product(pid)
@@ -473,8 +481,18 @@ def update_product(pid, name=None, price=None, description=None, stock=None, act
     if stock is not None: product['stock'] = stock
     if active is not None: product['active'] = active
     if category is not None: product['category'] = category
-    c.execute('UPDATE products SET name=?, price=?, description=?, stock=?, active=?, category=? WHERE id=?',
-              (product['name'], product['price'], product['description'], product['stock'], product['active'], product['category'], pid))
+    if discount is not None:
+        try:
+            product['discount'] = max(0, min(95, int(discount)))
+        except Exception:
+            pass
+    if hot is not None:
+        product['hot'] = 1 if str(hot) in ('1', 'true', 'on', 'yes', 'True') else 0
+    c.execute('UPDATE products SET name=?, price=?, description=?, stock=?, active=?, category=?, '
+              'discount=?, hot=? WHERE id=?',
+              (product['name'], product['price'], product['description'], product['stock'],
+               product['active'], product['category'],
+               int(product.get('discount') or 0), int(product.get('hot') or 0), pid))
     conn.commit()
     conn.close()
     return True

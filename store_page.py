@@ -41,6 +41,36 @@ except Exception:
                        '<h1>충전 페이지를 불러오지 못했습니다.</h1></body>')
 
 
+def _unit_price(product, tier_rate=0):
+    """상품 할인(%%) → 등급 할인 순서로 적용한 1개 가격"""
+    try:
+        unit = int(product.get("price") or 0)
+    except Exception:
+        unit = 0
+    try:
+        disc = max(0, min(95, int(product.get("discount") or 0)))
+    except Exception:
+        disc = 0
+    if disc:
+        unit = max(0, round(unit * (100 - disc) / 100))
+    try:
+        if tier_rate:
+            unit = max(0, round(unit * (100 - int(tier_rate)) / 100))
+    except Exception:
+        pass
+    return unit
+
+
+@BP.app_context_processor
+def _inject_theme():
+    """모든 스토어 페이지에 크리스마스 모드 주입 (관리자 패널에서 토글)"""
+    try:
+        val = str(db.get_setting('xmas_mode', '0') or '0').strip().lower()
+    except Exception:
+        val = '0'
+    return {'xmas': val in ('1', 'true', 'on', 'yes')}
+
+
 def _bank_info():
     """입금 계좌: 관리자 설정값 우선, 없으면 기본값(토스뱅크) — 설정 없이도 동작"""
     def _g(key, default):
@@ -340,6 +370,12 @@ def logout():
 @BP.route('/')
 def index():
     me = _me()
+    rate = 0
+    if me:
+        try:
+            rate = int(db.get_tier_discount(me['user_id']) or 0)
+        except Exception:
+            rate = 0
     products = []
     try:
         for p in db.get_products(active_only=True):
@@ -349,15 +385,12 @@ def index():
                 stock = 0
             products.append({'id': p['id'], 'name': p['name'], 'price': int(p['price'] or 0),
                              'category': p.get('category') or '기타',
-                             'desc': (p.get('description') or '')[:90], 'stock': stock})
+                             'desc': (p.get('description') or '')[:90], 'stock': stock,
+                             'discount': int(p.get('discount') or 0),
+                             'hot': int(p.get('hot') or 0),
+                             'unit': _unit_price(p, rate)})
     except Exception as ex:
         logger.warning(f"[store] products fail: {ex}")
-    rate = 0
-    if me:
-        try:
-            rate = int(db.get_tier_discount(me['user_id']) or 0)
-        except Exception:
-            rate = 0
     cats = sorted({p['category'] for p in products})
 
     # ── HOT(이번 주 판매 TOP3) / LIVE / 통계 ──
@@ -851,13 +884,11 @@ def do_buy(pid):
     if stock < qty:
         return redirect(url_for('store.index', err='stock'))
 
-    unit = int(product['price'] or 0)
     try:
         rate = int(db.get_tier_discount(uid) or 0)
-        if rate:
-            unit = max(0, round(unit * (100 - rate) / 100))
     except Exception:
-        pass
+        rate = 0
+    unit = _unit_price(product, rate)
     total = unit * qty
     try:
         balance = int(db.get_balance(uid) or 0)
@@ -1274,13 +1305,11 @@ def _do_purchase(uid, name, pid, qty=1):
         stock = 0
     if stock < qty:
         return False, [], 'stock'
-    unit = int(product['price'] or 0)
     try:
         rate = int(db.get_tier_discount(uid) or 0)
-        if rate:
-            unit = max(0, round(unit * (100 - rate) / 100))
     except Exception:
-        pass
+        rate = 0
+    unit = _unit_price(product, rate)
     total = unit * qty
     try:
         if total > 0 and not db.deduct_balance(uid, total, trans_type='purchase',
@@ -1373,9 +1402,7 @@ def cart_page():
         p = prod.get(int(pid))
         if not p:
             continue
-        unit = int(p['price'] or 0)
-        if rate:
-            unit = max(0, round(unit * (100 - rate) / 100))
+        unit = _unit_price(p, rate)
         sub = unit * int(q)
         total += sub
         items.append({'id': p['id'], 'name': p['name'], 'qty': int(q), 'unit': unit, 'sub': sub})

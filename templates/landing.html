@@ -304,8 +304,28 @@ footer{position:relative;z-index:2;padding:40px 0 48px;color:var(--dim);font-siz
   html{scroll-behavior:auto}
 }
 </style>
+
+<style id="xmas">
+  .xmas-bar{position:relative;z-index:61;text-align:center;font-size:11.5px;font-weight:900;letter-spacing:.16em;
+    color:#2a0a0f;background:linear-gradient(90deg,#f0c75e,#ff9b9b 45%,#f0c75e);padding:7px 10px}
+  body.xmas::after{content:"";position:fixed;inset:-25% 0 0;z-index:1;pointer-events:none;opacity:.45;
+    background-image:radial-gradient(2.2px 2.2px at 12% 10%,#fff,transparent 62%),
+      radial-gradient(1.6px 1.6px at 34% 26%,rgba(255,255,255,.9),transparent 62%),
+      radial-gradient(2px 2px at 58% 8%,rgba(255,255,255,.9),transparent 62%),
+      radial-gradient(1.5px 1.5px at 78% 30%,rgba(255,255,255,.85),transparent 62%),
+      radial-gradient(2.1px 2.1px at 90% 16%,rgba(255,255,255,.9),transparent 62%);
+    background-size:260px 260px,320px 320px,240px 240px,300px 300px,280px 280px;background-repeat:repeat;
+    animation:xsnow 18s linear infinite}
+  @keyframes xsnow{to{transform:translateY(26%)}}
+  body.xmas nav{background:rgba(10,6,10,.72);border-bottom-color:rgba(224,43,70,.28)}
+  body.xmas .grad{background:linear-gradient(100deg,#ff7b7b,#f0c75e 55%,#2fbf8f)}
+  body.xmas .badge{color:#ffd9d9;border-color:rgba(224,43,70,.4);background:rgba(224,43,70,.12)}
+  body.xmas .logo .dot{background:linear-gradient(135deg,#ff8a8a,#e02b46);color:#fff}
+  body.xmas .btn.p{background:linear-gradient(135deg,#ff8a8a,#e02b46);color:#fff;box-shadow:0 16px 36px rgba(224,43,70,.35)}
+</style>
 </head>
-<body>
+<body class="{% if xmas %}xmas{% endif %}">
+{% if xmas %}<div class="xmas-bar">MERRY CHRISTMAS · 연말 한정 할인 진행중</div>{% endif %}
 <div id="prog"></div>
 <div id="spot"></div>
 <div class="aurora"><i></i><i></i><i></i></div>

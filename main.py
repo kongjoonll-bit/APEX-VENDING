@@ -1177,6 +1177,11 @@ def api_add_product():
     if not name or price <= 0:
         return jsonify({'error': '상품명과 가격을 확인해주세요.'}), 400
     pid = db.add_product(name, price, description, category=category)
+    try:
+        if data.get('discount') is not None or data.get('hot') is not None:
+            db.update_product(pid, discount=data.get('discount') or 0, hot=data.get('hot') or 0)
+    except Exception:
+        pass
     return jsonify({'success': True, 'id': pid})
 
 @app.route('/api/products/<int:pid>', methods=['PUT'])
@@ -1189,7 +1194,9 @@ def api_update_product(pid):
         price=data.get('price'),
         description=data.get('description'),
         active=data.get('active'),
-        category=data.get('category', '')
+        category=data.get('category', ''),
+        discount=data.get('discount'),
+        hot=data.get('hot')
     )
     return jsonify({'success': True})
 

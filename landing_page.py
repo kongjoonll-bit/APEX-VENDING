@@ -83,7 +83,15 @@ def build_context():
         'total_users': _total_users(stats),
         'users_known': _num_setting('stats_base_users', 0) > 0,
         'since_year': _since_year(),
+        'xmas': _xmas_on(),
     }
+
+
+def _xmas_on():
+    try:
+        return str(db.get_setting('xmas_mode', '0') or '0').strip().lower() in ('1', 'true', 'on', 'yes')
+    except Exception:
+        return False
 
 
 def _num_setting(key, default=0):

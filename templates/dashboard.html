@@ -1554,6 +1554,36 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(apexDbStatu
                 </button>
                 <div id="statsBaseMsg" style="margin-top:8px;font-size:12.5px;opacity:.8"></div>
             </div>
+
+            <div class="card">
+                <h3><i class="fas fa-tree"></i> 테마 · 크리스마스 모드</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    켜면 스토어 전체가 <b>크리스마스 테마</b>(눈 내리는 배경 · 레드/골드 포인트 · 상단 배너)로 바뀝니다.
+                </p>
+                <label style="display:flex;align-items:center;gap:9px;font-weight:800;cursor:pointer;margin-bottom:12px">
+                    <input type="checkbox" id="set-xmas" style="width:18px;height:18px;flex:0 0 auto"
+                           {% if settings.get('xmas_mode') in ('1','true','on','yes') %}checked{% endif %}>
+                    <span>크리스마스 모드 사용</span>
+                </label>
+                <button class="btn btn-primary" onclick="saveTheme(this)">
+                    <i class="fas fa-save"></i> 테마 저장
+                </button>
+                <div id="themeMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+            <script>
+            async function saveTheme(btn){
+              var box = document.getElementById('themeMsg');
+              var on = document.getElementById('set-xmas').checked;
+              var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+              try {
+                var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+                  credentials:'same-origin', body: JSON.stringify({xmas_mode: on ? '1' : '0'})});
+                var j = {}; try { j = await r.json(); } catch(e) {}
+                box.textContent = j.success ? (on ? '크리스마스 모드 ON — 스토어에 즉시 적용됩니다.' : '기본 테마로 복귀했습니다.') : ('실패: ' + (j.error || r.status));
+              } catch(e) { box.textContent = '요청 실패: ' + e; }
+              btn.disabled = false; btn.textContent = old;
+            }
+            </script>
             <script>
             async function saveStatsBase(btn){
               var box = document.getElementById('statsBaseMsg');
@@ -1667,6 +1697,20 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(apexDbStatu
                     <option value="1">판매중</option>
                     <option value="0">판매 중지</option>
                 </select>
+            </div>
+            <div class="form-group">
+                <label>할인율 (%) — 0이면 할인 없음</label>
+                <input type="number" id="product-discount" min="0" max="95" step="1" value="0" placeholder="예: 20">
+                <small style="display:block;margin-top:6px;opacity:.65;font-size:11.5px">
+                    스토어에서 <b>원가 취소선 + 할인가</b>로 표시되고, HOT 배지 자리에 할인율이 노출됩니다.
+                </small>
+            </div>
+            <div class="form-group">
+                <label>HOT 배지 (수동 지정)</label>
+                <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer">
+                    <input type="checkbox" id="product-hot" style="width:18px;height:18px;flex:0 0 auto">
+                    <span>이 상품을 스토어 상단에 <b>HOT</b>으로 노출</span>
+                </label>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-info" style="background:#6c757d;" onclick="closeModal('product-modal')">취소</button>
