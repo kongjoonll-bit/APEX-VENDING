@@ -9,7 +9,7 @@ import os
 import database as db
 
 # 디스코드 서버 초대 링크 (여기에 붙여넣으면 랜딩/충전 완료 화면 버튼이 활성화됩니다)
-DISCORD_INVITE = ''
+DISCORD_INVITE = 'https://discord.gg/yJzXhMAETU'
 
 _TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                               'templates', 'landing.html')

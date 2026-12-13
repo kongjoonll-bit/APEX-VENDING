@@ -48,7 +48,21 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
 .hero-badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .badge{font-size:11.5px;font-weight:800;padding:7px 12px;border-radius:99px;border:1px solid rgba(58,214,165,.3);color:#9df5cd;background:rgba(58,214,165,.09)}
 </style>
-</head>
+<style id="di-icons">
+  /* 디스코드 아이콘 */
+  .di{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:7px;
+    vertical-align:-3px;flex:0 0 auto}
+  .di svg{width:16px;height:16px;fill:currentColor}
+  .di.mask{background:currentColor;-webkit-mask:url('/static/icons/discord.svg') center/contain no-repeat;mask:url('/static/icons/discord.svg') center/contain no-repeat}
+
+  /* 크리스마스 조명 반짝임 + 하단 눈 라인 */
+  body.xmas nav::before{animation:lightsBlink 2.6s steps(2,end) infinite}
+  @keyframes lightsBlink{50%{opacity:.5}}
+  body.xmas footer{position:relative}
+  body.xmas footer::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent)}
+  #xmasSnow{z-index:3}
+</style></head>
 <body class="{{ 'xmas' if xmas else '' }}">
 {% if xmas %}<div class="xmas-bar">MERRY CHRISTMAS · 연말 한정 할인 진행중</div>{% endif %}
 <div style="position:fixed;inset:0;z-index:-3;background:url('/static/products/default.png') center center/cover no-repeat;
@@ -158,7 +172,7 @@ window.addEventListener('load', function(){
     <a class="btn btn-ghost" href="/store/logout">로그아웃</a>
   {% else %}
     <a class="btn btn-primary" href="/store/login">로그인</a>
-    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">디스코드</a>
+    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>디스코드</a>
   {% endif %}
 </div></nav>
 
@@ -218,7 +232,7 @@ window.addEventListener('load', function(){
         <p>검증된 로블록스 쿠키를<br>합리적인 가격에, 즉시 자동 배송.</p>
         <div class="hero2-btns">
           <a class="btn btn-primary" href="#grid">상품 보기 →</a>
-          <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">문의하기</a>
+          <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>문의하기</a>
         </div>
       </div>
       <div class="hero2-stats">
@@ -322,7 +336,7 @@ window.addEventListener('load', function(){
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="btn btn-ghost" href="/guide" target="_blank" rel="noopener">가이드 보기</a>
-      <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">디스코드 문의</a>
+      <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>디스코드 문의</a>
     </div>
   </div>
 
@@ -2256,6 +2270,25 @@ h2::after{
     n.textContent = '\ud06c\ub9ac\uc2a4\ub9c8\uc2a4 \ud55c\uc815 \ucd5c\ub300 15% \ud560\uc778 \uc9c4\ud589\uc911';
     h1.parentNode.insertBefore(n, h1.nextSibling);
   }
+})();
+</script>
+{% if xmas %}<script src="/static/xmas-snow.js" defer></script>{% endif %}
+
+<script id="di-fix">
+(function(){
+  function run(){
+    var links = document.querySelectorAll('a[href*="discord.gg"], a[href*="discord.com/invite"]');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      if (a.querySelector('.di')) continue;
+      var sp = document.createElement('span');
+      sp.className = 'di mask';
+      a.insertBefore(sp, a.firstChild);
+      if (!a.textContent.trim()) a.appendChild(document.createTextNode('디스코드'));
+    }
+  }
+  if (document.readyState !== 'loading') run();
+  else document.addEventListener('DOMContentLoaded', run);
 })();
 </script>
 </body>
