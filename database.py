@@ -104,6 +104,14 @@ def init_db():
     conn = get_conn()
     c = conn.cursor()
     
+    # 웹 배경 이미지 저장소 (관리자 업로드 · 재배포에도 유지)
+    c.execute('''CREATE TABLE IF NOT EXISTS web_assets (
+        key TEXT PRIMARY KEY,
+        mime TEXT,
+        data BLOB,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )''')
+
     # Settings table
     c.execute('''CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -2342,3 +2350,37 @@ def toggle_coupon(cid):
     c.execute('UPDATE coupons SET active = CASE WHEN active=1 THEN 0 ELSE 1 END WHERE id=?', (cid,))
     conn.commit()
     conn.close()
+
+
+# ============ WEB ASSETS (배경 이미지) ============
+def set_asset(key, data, mime='image/png'):
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("INSERT INTO web_assets (key, mime, data, updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP) "
+              "ON CONFLICT(key) DO UPDATE SET mime=excluded.mime, data=excluded.data, "
+              "updated_at=CURRENT_TIMESTAMP", (str(key), mime, sqlite3.Binary(data)))
+    conn.commit()
+    conn.close()
+
+
+def get_asset(key):
+    try:
+        conn = get_conn()
+        row = conn.execute("SELECT mime, data, updated_at FROM web_assets WHERE key=?",
+                           (str(key),)).fetchone()
+        conn.close()
+        if row and row['data']:
+            return {'mime': row['mime'] or 'image/png',
+                    'data': bytes(row['data']),
+                    'updated_at': row['updated_at'] or ''}
+    except Exception:
+        pass
+    return None
+
+
+def delete_asset(key):
+    conn = get_conn()
+    conn.execute("DELETE FROM web_assets WHERE key=?", (str(key),))
+    conn.commit()
+    conn.close()
+

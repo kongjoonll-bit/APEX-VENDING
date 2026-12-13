@@ -1504,6 +1504,60 @@ def api_db_restore():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/bg')
+def serve_bg():
+    """관리자 업로드 배경 이미지 (DB 저장 → 재배포에도 유지)"""
+    try:
+        asset = db.get_asset('bg')
+        if not asset:
+            abort(404)
+        resp = send_file(io.BytesIO(asset['data']), mimetype=asset['mime'] or 'image/png',
+                         max_age=3600)
+        resp.headers['Cache-Control'] = 'public, max-age=3600'
+        return resp
+    except Exception:
+        abort(404)
+
+
+@app.route('/api/bg', methods=['POST'])
+@login_required
+def api_bg_upload():
+    """배경 이미지 업로드 (jpg/png/webp · 최대 6MB)"""
+    f = request.files.get('image')
+    if not f or not f.filename:
+        return jsonify({'success': False, 'error': '이미지 파일을 선택해 주세요.'}), 400
+    data = f.read(6 * 1024 * 1024 + 1)
+    if len(data) > 6 * 1024 * 1024:
+        return jsonify({'success': False, 'error': '6MB 이하 이미지만 업로드할 수 있습니다.'}), 400
+    head = data[:12]
+    if head[:4] == b'\x89PNG':
+        mime = 'image/png'
+    elif head[:2] == b'\xff\xd8':
+        mime = 'image/jpeg'
+    elif head[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        mime = 'image/webp'
+    else:
+        return jsonify({'success': False, 'error': 'jpg/png/webp 파일만 지원합니다.'}), 400
+    try:
+        db.set_asset('bg', data, mime)
+        db.set_setting('bg_mode', 'custom')
+        return jsonify({'success': True, 'mime': mime, 'size': len(data)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/bg', methods=['DELETE'])
+@login_required
+def api_bg_reset():
+    """배경 이미지 초기화 (기본 배경으로 복귀)"""
+    try:
+        db.delete_asset('bg')
+        db.set_setting('bg_mode', 'default')
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/db/status', methods=['GET'])
 @login_required
 def api_db_status():

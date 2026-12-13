@@ -1575,6 +1575,89 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(apexDbStatu
                 </button>
                 <div id="themeMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
+
+            <div class="card">
+                <h3><i class="fas fa-image"></i> 사이트 배경 이미지</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    원하는 배경 이미지를 올리면 스토어·랜딩 전체 배경이 바뀝니다. (jpg/png/webp · 6MB 이하)<br>
+                    이미지는 DB에 저장되어 재배포해도 유지됩니다.
+                </p>
+                <div class="form-group">
+                    <label>이미지 선택</label>
+                    <input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp">
+                </div>
+                <div id="bgPreviewWrap" style="margin:0 0 12px;{% if not settings.get('bg_mode') == 'custom' %}display:none{% endif %}">
+                    <img id="bgPreview" alt="배경 미리보기"
+                         src="/bg?v={{ settings.get('bg_updated', '') }}"
+                         style="width:100%;max-height:170px;object-fit:cover;border-radius:12px;border:1px solid rgba(148,163,184,.25)">
+                </div>
+                <div class="form-group">
+                    <label>배경 투명도 <b id="bgOpVal">{{ settings.get('bg_opacity', '90') }}</b>%</label>
+                    <input type="range" id="bgOpacity" min="0" max="100" step="5" value="{{ settings.get('bg_opacity', '90') }}">
+                </div>
+                <div class="form-group">
+                    <label>블러 <b id="bgBlurVal">{{ settings.get('bg_blur', '0') }}</b>px</label>
+                    <input type="range" id="bgBlur" min="0" max="20" step="1" value="{{ settings.get('bg_blur', '0') }}">
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-primary" onclick="uploadBg(this)"><i class="fas fa-upload"></i> 배경 업로드</button>
+                    <button class="btn btn-secondary" onclick="saveBgOptions(this)"><i class="fas fa-sliders"></i> 투명도/블러 저장</button>
+                    <button class="btn btn-danger" onclick="resetBg(this)"><i class="fas fa-rotate-left"></i> 기본 배경으로</button>
+                </div>
+                <div id="bgMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+            <script>
+            (function(){
+              var op = document.getElementById('bgOpacity'), bl = document.getElementById('bgBlur');
+              if (op) op.addEventListener('input', function(){ document.getElementById('bgOpVal').textContent = op.value; });
+              if (bl) bl.addEventListener('input', function(){ document.getElementById('bgBlurVal').textContent = bl.value; });
+            })();
+            async function uploadBg(btn){
+              var box = document.getElementById('bgMsg');
+              var f = document.getElementById('bgFile').files[0];
+              if (!f) { box.textContent = '이미지를 선택해 주세요.'; return; }
+              if (f.size > 6 * 1024 * 1024) { box.textContent = '6MB 이하만 업로드할 수 있습니다.'; return; }
+              var fd = new FormData(); fd.append('image', f);
+              var old = btn.textContent; btn.disabled = true; btn.textContent = '업로드 중...';
+              try {
+                var r = await fetch('/api/bg', {method:'POST', body: fd, credentials:'same-origin'});
+                var j = {}; try { j = await r.json(); } catch(e) {}
+                if (j.success) {
+                  box.textContent = '업로드 완료 — 스토어/랜딩에 즉시 적용됩니다.';
+                  var w = document.getElementById('bgPreviewWrap');
+                  var img = document.getElementById('bgPreview');
+                  w.style.display = '';
+                  img.src = '/bg?v=' + Date.now();
+                } else { box.textContent = '실패: ' + (j.error || r.status); }
+              } catch(e) { box.textContent = '요청 실패: ' + e; }
+              btn.disabled = false; btn.textContent = old;
+            }
+            async function saveBgOptions(btn){
+              var box = document.getElementById('bgMsg');
+              var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+              try {
+                var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+                  credentials:'same-origin',
+                  body: JSON.stringify({bg_opacity: document.getElementById('bgOpacity').value,
+                                        bg_blur: document.getElementById('bgBlur').value})});
+                var j = {}; try { j = await r.json(); } catch(e) {}
+                box.textContent = j.success ? '저장 완료 — 새로고침하면 반영됩니다.' : ('실패: ' + (j.error || r.status));
+              } catch(e) { box.textContent = '요청 실패: ' + e; }
+              btn.disabled = false; btn.textContent = old;
+            }
+            async function resetBg(btn){
+              if (!confirm('배경을 기본 이미지로 되돌릴까요?')) return;
+              var box = document.getElementById('bgMsg');
+              var old = btn.textContent; btn.disabled = true; btn.textContent = '처리 중...';
+              try {
+                var r = await fetch('/api/bg', {method:'DELETE', credentials:'same-origin'});
+                var j = {}; try { j = await r.json(); } catch(e) {}
+                box.textContent = j.success ? '기본 배경으로 복귀했습니다.' : ('실패: ' + (j.error || r.status));
+                document.getElementById('bgPreviewWrap').style.display = 'none';
+              } catch(e) { box.textContent = '요청 실패: ' + e; }
+              btn.disabled = false; btn.textContent = old;
+            }
+            </script>
             <script>
             async function saveTheme(btn){
               var box = document.getElementById('themeMsg');

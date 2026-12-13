@@ -79,8 +79,10 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
 </style></head>
 <body class="{{ 'xmas' if xmas else '' }}">
 {% if xmas %}<div class="xmas-bar">MERRY CHRISTMAS · 연말 한정 할인 진행중</div>{% endif %}
-<div style="position:fixed;inset:0;z-index:-3;background:url('/static/products/default.png') center center/cover no-repeat;
-     opacity:.9"></div>
+{% if bg_url %}
+<div style="position:fixed;inset:0;z-index:-3;background:url('{{ bg_url }}') center center/cover no-repeat;
+     opacity:{{ (bg_opacity or 90) / 100 }};filter:blur({{ bg_blur or 0 }}px);transform:scale(1.08)"></div>
+{% endif %}
 <div style="position:fixed;inset:0;z-index:-2;
      background:linear-gradient(180deg,rgba(5,7,12,.78) 0%,rgba(5,7,12,.95) 16%,#05070c 42%)"></div>
 <div class="bgwrap"></div>

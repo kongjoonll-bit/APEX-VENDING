@@ -84,7 +84,33 @@ def build_context():
         'users_known': _num_setting('stats_base_users', 0) > 0,
         'since_year': _since_year(),
         'xmas': _xmas_on(),
+        **_bg_ctx(),
     }
+
+
+def _bg_ctx():
+    """배경 이미지/투명도/블러 (관리자 패널에서 변경)"""
+    url, opacity, blur = '/static/products/default.png', 90, 0
+    try:
+        mode = str(db.get_setting('bg_mode', 'default') or 'default').strip().lower()
+        try:
+            opacity = max(0, min(100, int(float(db.get_setting('bg_opacity', '90') or 90))))
+        except Exception:
+            opacity = 90
+        try:
+            blur = max(0, min(20, int(float(db.get_setting('bg_blur', '0') or 0))))
+        except Exception:
+            blur = 0
+        if mode == 'none':
+            url = ''
+        elif mode == 'custom':
+            asset = db.get_asset('bg')
+            if asset:
+                stamp = ''.join(ch for ch in str(asset.get('updated_at') or '') if ch.isdigit())
+                url = '/bg?v=' + (stamp or '1')
+    except Exception:
+        pass
+    return {'bg_url': url, 'bg_opacity': opacity, 'bg_blur': blur}
 
 
 def _xmas_on():
