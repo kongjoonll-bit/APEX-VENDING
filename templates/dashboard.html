@@ -1576,6 +1576,70 @@ document.addEventListener('DOMContentLoaded', function(){ setTimeout(apexDbStatu
                 <div id="themeMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
 
+
+            <div class="card">
+                <h3><i class="fas fa-image"></i> 상품 이미지 · 썸네일 글씨</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    상품별 이미지를 개별로 바꾸고, 이미지 위 글씨(폰트·크기·색·외곽선)를 조절합니다.<br>
+                    사이트 배경과는 <b>별개</b>로 적용됩니다.
+                </p>
+                <div class="form-group">
+                    <label>상품 선택</label>
+                    <select id="pImgSel" onchange="pImgSync()">
+                        {% for p in products %}
+                        <option value="{{ p.id }}" data-name="{{ p.name }}">{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div id="pPrev" style="position:relative;height:172px;border-radius:12px;overflow:hidden;
+                     border:1px solid rgba(148,163,184,.25);margin:0 0 12px;background:#0b1118">
+                  <img id="pPrevImg" alt="상품 이미지 미리보기"
+                       onerror="this.onerror=null;this.src='/static/products/default.png'"
+                       style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+                  <div id="pPrevText"
+                       style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+                              padding:10px;line-height:1.16;
+                              font-family:'LevelUp','Recipekorea',sans-serif;font-size:24px;color:#fff;
+                              -webkit-text-stroke:2px rgba(10,12,20,.85);paint-order:stroke fill;
+                              text-shadow:0 4px 18px rgba(0,0,0,.95)"></div>
+                </div>
+                <div class="form-group">
+                    <label>이미지 선택 (jpg/png/webp · 6MB)</label>
+                    <input type="file" id="pImgFile" accept="image/jpeg,image/png,image/webp">
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                    <button class="btn btn-primary" onclick="uploadProductImage(this)"><i class="fas fa-upload"></i> 이미지 업로드</button>
+                    <button class="btn btn-danger" onclick="resetProductImage(this)"><i class="fas fa-rotate-left"></i> 기본 이미지</button>
+                </div>
+                <div class="form-group">
+                    <label>글씨 폰트</label>
+                    <select id="tFont">
+                        <option value="levelup">LevelUp (기본)</option>
+                        <option value="recipekorea">Recipekorea</option>
+                        <option value="system">기본 고딕</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>글씨 크기 <b id="tSizeVal">{{ settings.get('thumb_size', '24') }}</b>px</label>
+                    <input type="range" id="tSize" min="12" max="46" step="1" value="{{ settings.get('thumb_size', '24') }}">
+                </div>
+                <div class="form-group">
+                    <label>외곽선 <b id="tStrokeVal">{{ settings.get('thumb_stroke', '2') }}</b>px</label>
+                    <input type="range" id="tStroke" min="0" max="6" step="0.5" value="{{ settings.get('thumb_stroke', '2') }}">
+                </div>
+                <div class="form-group">
+                    <label>글씨 색</label>
+                    <input type="color" id="tColor" value="{{ settings.get('thumb_color', '#ffffff') }}" style="height:42px">
+                </div>
+                <label style="display:flex;align-items:center;gap:9px;font-weight:800;cursor:pointer;margin-bottom:12px">
+                    <input type="checkbox" id="tShow" style="width:18px;height:18px;flex:0 0 auto"
+                           {% if settings.get('thumb_show', '1') != '0' %}checked{% endif %}>
+                    <span>이미지 위에 상품명 글씨 표시</span>
+                </label>
+                <button class="btn btn-primary" onclick="saveThumbStyle(this)"><i class="fas fa-save"></i> 글씨 설정 저장</button>
+                <div id="pImgMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
             <div class="card">
                 <h3><i class="fas fa-image"></i> 사이트 배경 이미지</h3>
                 <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
@@ -2791,5 +2855,104 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
 })();
 </script>
 
+
+<script id="pimg-js">
+function pImgSync(){
+  var sel = document.getElementById('pImgSel');
+  if (!sel) return;
+  var opt = sel.options[sel.selectedIndex] || null;
+  var id = sel.value;
+  var t = document.getElementById('pPrevText');
+  if (t && opt) t.textContent = opt.getAttribute('data-name') || '';
+  var img = document.getElementById('pPrevImg');
+  if (img) img.src = '/pimg/' + id + '?v=' + Date.now();
+}
+function pThumbPaint(){
+  var el = document.getElementById('pPrevText');
+  if (!el) return;
+  var size = document.getElementById('tSize').value;
+  var stroke = document.getElementById('tStroke').value;
+  var color = document.getElementById('tColor').value;
+  var font = document.getElementById('tFont').value;
+  var show = document.getElementById('tShow').checked;
+  var sv = document.getElementById('tSizeVal'), st = document.getElementById('tStrokeVal');
+  if (sv) sv.textContent = size;
+  if (st) st.textContent = stroke;
+  el.style.fontSize = size + 'px';
+  el.style.webkitTextStroke = stroke + 'px rgba(10,12,20,.85)';
+  el.style.color = color;
+  el.style.fontFamily = (font === 'system' ? "system-ui,'Malgun Gothic',sans-serif"
+    : (font === 'recipekorea' ? "'Recipekorea','Malgun Gothic',sans-serif"
+    : "'LevelUp','Recipekorea',sans-serif"));
+  el.style.display = show ? 'grid' : 'none';
+}
+(function(){
+  ['tSize','tStroke','tColor','tFont','tShow'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', pThumbPaint);
+    el.addEventListener('change', pThumbPaint);
+  });
+  var tf = document.getElementById('tFont');
+  if (tf) tf.value = "{{ settings.get('thumb_font', 'levelup') }}";
+  var f = document.getElementById('pImgFile');
+  if (f) f.addEventListener('change', function(){
+    var file = f.files && f.files[0];
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function(e){ document.getElementById('pPrevImg').src = e.target.result; };
+    r.readAsDataURL(file);
+  });
+  if (document.getElementById('pImgSel')) pImgSync();
+  pThumbPaint();
+})();
+async function uploadProductImage(btn){
+  var box = document.getElementById('pImgMsg');
+  var id = document.getElementById('pImgSel').value;
+  var f = document.getElementById('pImgFile').files[0];
+  if (!f) { box.textContent = '이미지를 선택해 주세요.'; return; }
+  if (f.size > 6 * 1024 * 1024) { box.textContent = '6MB 이하만 업로드할 수 있습니다.'; return; }
+  var fd = new FormData(); fd.append('image', f);
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '업로드 중...';
+  try {
+    var r = await fetch('/api/product-image/' + id, {method:'POST', body: fd, credentials:'same-origin'});
+    var j = {}; try { j = await r.json(); } catch(e) {}
+    box.textContent = j.success ? '상품 이미지가 변경되었습니다.' : ('실패: ' + (j.error || r.status));
+    if (j.success) document.getElementById('pPrevImg').src = '/pimg/' + id + '?v=' + Date.now();
+  } catch(e) { box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+async function resetProductImage(btn){
+  if (!confirm('이 상품 이미지를 기본 이미지로 되돌릴까요?')) return;
+  var box = document.getElementById('pImgMsg');
+  var id = document.getElementById('pImgSel').value;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '처리 중...';
+  try {
+    var r = await fetch('/api/product-image/' + id, {method:'DELETE', credentials:'same-origin'});
+    var j = {}; try { j = await r.json(); } catch(e) {}
+    box.textContent = j.success ? '기본 이미지로 복귀했습니다.' : ('실패: ' + (j.error || r.status));
+    document.getElementById('pPrevImg').src = '/static/products/' + id + '.png';
+  } catch(e) { box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+async function saveThumbStyle(btn){
+  var box = document.getElementById('pImgMsg');
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+  try {
+    var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',
+      body: JSON.stringify({
+        thumb_font: document.getElementById('tFont').value,
+        thumb_size: document.getElementById('tSize').value,
+        thumb_stroke: document.getElementById('tStroke').value,
+        thumb_color: document.getElementById('tColor').value,
+        thumb_show: document.getElementById('tShow').checked ? '1' : '0'
+      })});
+    var j = {}; try { j = await r.json(); } catch(e) {}
+    box.textContent = j.success ? '글씨 설정 저장 완료 — 스토어에 즉시 반영됩니다.' : ('실패: ' + (j.error || r.status));
+  } catch(e) { box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+</script>
 </body>
 </html>

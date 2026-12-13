@@ -61,6 +61,34 @@ def _unit_price(product, tier_rate=0):
     return unit
 
 
+def _product_img_url(pid):
+    """상품 이미지 URL — 관리자 업로드(DB) 우선, 없으면 정적 파일"""
+    try:
+        asset = db.get_asset('prod_%d' % int(pid))
+        if asset:
+            stamp = ''.join(ch for ch in str(asset.get('updated_at') or '') if ch.isdigit())
+            return '/pimg/%d?v=%s' % (int(pid), stamp or '1')
+    except Exception:
+        pass
+    return '/static/products/%d.png' % int(pid)
+
+
+def _thumb_style():
+    """썸네일 글씨(폰트/크기/색/외곽선/표시) 설정"""
+    def _g(k, d):
+        try:
+            return str(db.get_setting(k, '') or d).strip()
+        except Exception:
+            return d
+    return {
+        'thumb_font': _g('thumb_font', 'levelup'),
+        'thumb_size': _g('thumb_size', '24'),
+        'thumb_color': _g('thumb_color', '#ffffff'),
+        'thumb_stroke': _g('thumb_stroke', '2'),
+        'thumb_show': _g('thumb_show', '1'),
+    }
+
+
 def _bg_ctx():
     """배경 이미지/투명도/블러 (관리자 패널에서 변경)"""
     url, opacity, blur = '/static/products/default.png', 90, 0
@@ -115,6 +143,7 @@ def _inject_theme():
     """모든 스토어 페이지에 크리스마스 모드 주입 (관리자 패널에서 토글)"""
     ctx = {'xmas': _xmas_active()}
     ctx.update(_bg_ctx())
+    ctx.update(_thumb_style())
     return ctx
 
 
@@ -502,7 +531,8 @@ def index():
                              'desc': (p.get('description') or '')[:90], 'stock': stock,
                              'discount': int(p.get('discount') or 0),
                              'hot': int(p.get('hot') or 0),
-                             'unit': _unit_price(p, rate)})
+                             'unit': _unit_price(p, rate),
+                             'img_url': _product_img_url(p['id'])})
     except Exception as ex:
         logger.warning(f"[store] products fail: {ex}")
     cats = sorted({p['category'] for p in products})

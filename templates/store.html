@@ -321,9 +321,9 @@ window.addEventListener('load', function(){
   {% for p in products %}
     <div class="card" data-cat="{{ p.category }}" data-id="{{ p.id }}" data-name="{{ p.name }}"
          data-price="{{ p.unit }}" data-orig="{{ p.price }}" data-disc="{{ p.discount or 0 }}"
-         data-stock="{{ p.stock }}" data-img="/static/products/{{ p.id }}.png">
+         data-stock="{{ p.stock }}" data-img="{{ p.img_url }}">
       <div class="thumb">
-        <img src="/static/products/{{ p.id }}.png" alt="{{ p.name }}" loading="lazy"
+        <img src="{{ p.img_url }}" alt="{{ p.name }}" loading="lazy"
              onerror="if(!this.dataset.f){this.dataset.f=1;this.src='/static/products/default.png';}else{this.remove();}">
         <div class="thumbArt">{{ p.name }}</div>
         {% if p.discount and p.discount > 0 %}
@@ -2329,6 +2329,26 @@ h2::after{
   document.body.appendChild(d);
 })();
 </script>
+
+<style id="thumb-style">
+  :root{
+    --thumb-font:{% if thumb_font == 'system' %}system-ui,'Malgun Gothic',sans-serif{% elif thumb_font == 'recipekorea' %}'Recipekorea','Malgun Gothic',sans-serif{% else %}'LevelUp','Recipekorea',sans-serif{% endif %};
+    --thumb-size:{{ thumb_size or 24 }}px;
+    --thumb-color:{{ thumb_color or '#ffffff' }};
+    --thumb-stroke:{{ thumb_stroke or 0 }}px;
+  }
+  .thumbArt{
+    font-family:var(--thumb-font)!important;
+    font-size:var(--thumb-size)!important;
+    color:var(--thumb-color)!important;
+    -webkit-text-stroke:var(--thumb-stroke) rgba(10,12,20,.85)!important;
+    paint-order:stroke fill;
+  }
+  {% if thumb_show == '0' %}.thumbArt{display:none!important}{% endif %}
+  @media(max-width:640px){
+    .thumbArt{font-size:calc(var(--thumb-size) * .82)!important}
+  }
+</style>
 </body>
 </html>
 
