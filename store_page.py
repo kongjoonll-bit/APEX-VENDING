@@ -61,14 +61,33 @@ def _unit_price(product, tier_rate=0):
     return unit
 
 
+def _xmas_active():
+    """크리스마스 모드 판정 — 12/26 이후 자동 해제 (xmas_force=1 이면 유지)"""
+    try:
+        val = str(db.get_setting('xmas_mode', '0') or '0').strip().lower()
+        force = str(db.get_setting('xmas_force', '0') or '0').strip().lower()
+    except Exception:
+        return False
+    if val not in ('1', 'true', 'on', 'yes', 'auto'):
+        return False
+    if force in ('1', 'true', 'on', 'yes'):
+        return True
+    try:
+        import datetime as _dt
+        now = _dt.datetime.utcnow() + _dt.timedelta(hours=9)   # KST
+        if val == 'auto':
+            return now.month == 12 and now.day <= 25
+        if now.month == 12 and now.day >= 26:
+            return False          # 자동 해제
+    except Exception:
+        pass
+    return True
+
+
 @BP.app_context_processor
 def _inject_theme():
     """모든 스토어 페이지에 크리스마스 모드 주입 (관리자 패널에서 토글)"""
-    try:
-        val = str(db.get_setting('xmas_mode', '0') or '0').strip().lower()
-    except Exception:
-        val = '0'
-    return {'xmas': val in ('1', 'true', 'on', 'yes')}
+    return {'xmas': _xmas_active()}
 
 
 def _bank_info():

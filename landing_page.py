@@ -89,9 +89,24 @@ def build_context():
 
 def _xmas_on():
     try:
-        return str(db.get_setting('xmas_mode', '0') or '0').strip().lower() in ('1', 'true', 'on', 'yes')
+        val = str(db.get_setting('xmas_mode', '0') or '0').strip().lower()
+        force = str(db.get_setting('xmas_force', '0') or '0').strip().lower()
     except Exception:
         return False
+    if val not in ('1', 'true', 'on', 'yes', 'auto'):
+        return False
+    if force in ('1', 'true', 'on', 'yes'):
+        return True
+    try:
+        import datetime as _dt
+        now = _dt.datetime.utcnow() + _dt.timedelta(hours=9)
+        if val == 'auto':
+            return now.month == 12 and now.day <= 25
+        if now.month == 12 and now.day >= 26:
+            return False
+    except Exception:
+        pass
+    return True
 
 
 def _num_setting(key, default=0):
