@@ -774,16 +774,28 @@ def handle_deposit(amount, text, depositor=None):
     
     # Find matching pending charge request first
     for charge in pending_charges:
-        # Check expiry (설정값, 기본 30분)
+        # 만료 검사: expires_at(웹 신청 5분) 우선, 없으면 설정값(분)
+        expired = False
         try:
-            created_at = datetime.strptime(charge['created_at'], '%Y-%m-%d %H:%M:%S')
-            if now - created_at > timedelta(minutes=expire_minutes):
-                db.cancel_charge_request(charge['id'])
-                logger.info(f"Charge request #{charge['id']} expired ({expire_minutes}분 경과)")
-                _record_webhook_log('info', f"충전요청 #{charge['id']} 만료 취소 ({expire_minutes}분 경과, {charge['amount']:,}원)")
-                continue
-        except:
+            _exp_raw = str((charge.get('expires_at') if hasattr(charge, 'get') else charge['expires_at']) or '').strip()
+        except Exception:
+            _exp_raw = ''
+        try:
+            if _exp_raw:
+                _exp_dt = datetime.strptime(_exp_raw[:19], '%Y-%m-%d %H:%M:%S')
+                if now > _exp_dt:
+                    expired = True
+            else:
+                created_at = datetime.strptime(charge['created_at'], '%Y-%m-%d %H:%M:%S')
+                if now - created_at > timedelta(minutes=expire_minutes):
+                    expired = True
+        except Exception:
             pass
+        if expired:
+            db.cancel_charge_request(charge['id'])
+            logger.info(f"Charge request #{charge['id']} expired (5분/설정 만료)")
+            _record_webhook_log('info', f"충전요청 #{charge['id']} 만료 취소 ({expire_minutes}분 경과, {charge['amount']:,}원)")
+            continue
         
         # AMOUNT must match
         if charge['amount'] != amount:
@@ -2572,6 +2584,16 @@ def _delayed_startup(delay: float = 3.0):
             db_persistence.start_backup_loop(db.DB_PATH)
             # 복원이 실패/보류 상태면 60초 간격으로 최대 30분 재시도
             db_persistence.start_restore_retry_loop(db.DB_PATH, on_restored=db.init_db)
+
+            # 충전 요청 만료 스윕 (5분 지난 pending → expired)
+            def _expire_loop():
+                while True:
+                    try:
+                        db.expire_stale_charge_requests()
+                    except Exception:
+                        pass
+                    time.sleep(60)
+            threading.Thread(target=_expire_loop, daemon=True, name='charge-expire').start()
             if db_persistence.enabled():
                 st = db_persistence.status(db.DB_PATH)
                 logger.info(f"[DB-BACKUP] 자동 백업 시작 (채널 {st['channel']}, "

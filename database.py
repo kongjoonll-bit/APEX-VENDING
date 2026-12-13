@@ -214,8 +214,10 @@ def init_db():
         completed_at TEXT DEFAULT NULL
     )''')
 
-    # 기존 DB 마이그레이션: 증거이미지/결정자/리마인더 발송여부 컬럼 보장
-    for _col in ('receipt_image_url TEXT DEFAULT \'\'', 'decided_by TEXT', 'reminder_sent INTEGER DEFAULT 0'):
+    # 기존 DB 마이그레이션: 증거이미지/결정자/리마인더/만료시각 컬럼 보장
+    for _col in ('receipt_image_url TEXT DEFAULT \'\'', 'decided_by TEXT',
+                 'reminder_sent INTEGER DEFAULT 0', 'expires_at TEXT',
+                 'account_label TEXT'):
         try:
             c.execute(f'ALTER TABLE charge_requests ADD COLUMN {_col}')
         except Exception:
@@ -1093,16 +1095,61 @@ def get_total_balance():
     return row['total'] if row else 0
 
 # ============ CHARGE REQUESTS ============
-def create_charge_request(user_id, username, depositor_name, amount):
-    """Create a charge request"""
+CHARGE_TTL_MINUTES = 5          # 웹 충전 요청 유효시간(분) — 신청 후 5분
+
+
+def _norm_name(name):
+    """입금자명 정규화 (공백 제거 + 소문자)"""
+    return re.sub(r'\s+', '', str(name or '')).lower()
+
+
+def create_charge_request(user_id, username, depositor_name, amount, ttl_minutes=CHARGE_TTL_MINUTES):
+    """Create a charge request (expires_at = now + ttl_minutes, UTC)"""
     conn = get_conn()
     c = conn.cursor()
-    c.execute('INSERT INTO charge_requests (user_id, username, depositor_name, amount) VALUES (?, ?, ?, ?)',
-              (str(user_id), username, depositor_name, amount))
+    c.execute(
+        'INSERT INTO charge_requests (user_id, username, depositor_name, amount, expires_at) '
+        "VALUES (?, ?, ?, ?, datetime('now', ?))",
+        (str(user_id), username, depositor_name, amount, '+%d minutes' % max(1, int(ttl_minutes))))
     conn.commit()
     rid = c.lastrowid
     conn.close()
     return rid
+
+
+def expire_stale_charge_requests():
+    """유효시간이 지난 pending 요청을 expired 로 전환. 변경 건수 반환"""
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute("UPDATE charge_requests SET status='expired' "
+                  "WHERE status='pending' AND expires_at IS NOT NULL "
+                  "AND expires_at <= datetime('now')")
+        n = c.rowcount or 0
+        conn.commit()
+        conn.close()
+        return n
+    except Exception:
+        return 0
+
+
+def get_pending_by_depositor(depositor_name):
+    """같은 입금자명으로 대기 중인 요청 (중복 신청 차단용)"""
+    target = _norm_name(depositor_name)
+    if not target:
+        return None
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute("SELECT * FROM charge_requests WHERE status='pending' ORDER BY id DESC")
+        rows = c.fetchall()
+        conn.close()
+        for r in rows:
+            if _norm_name(r['depositor_name']) == target:
+                return dict(r)
+    except Exception:
+        pass
+    return None
 
 def get_pending_charge_requests():
     """Get all pending charge requests"""

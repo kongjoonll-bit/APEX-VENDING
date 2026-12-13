@@ -22,6 +22,54 @@ logger = logging.getLogger('store')
 
 BP = Blueprint('store', __name__, url_prefix='/store')
 
+# ============ 충전 전용 페이지 (5분 유효) ============
+CHARGE_TTL_MINUTES = 5                     # 신청 후 5분 내 입금
+BANK_DEFAULT = {
+    'name': '토스뱅크',
+    'account': '1001-5289-9617',
+    'holder': 'ㄱㅇㅈ',
+}
+
+_CHARGE_TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                     'templates', 'charge.html')
+try:
+    with open(_CHARGE_TEMPLATE_PATH, encoding='utf-8') as _cf:
+        CHARGE_TEMPLATE = _cf.read()
+except Exception:
+    CHARGE_TEMPLATE = ('<!doctype html><meta charset="utf-8">'
+                       '<body style="background:#0a0d14;color:#fff;font-family:sans-serif">'
+                       '<h1>충전 페이지를 불러오지 못했습니다.</h1></body>')
+
+
+def _bank_info():
+    """입금 계좌: 관리자 설정값 우선, 없으면 기본값(토스뱅크) — 설정 없이도 동작"""
+    def _g(key, default):
+        try:
+            return str(db.get_setting(key, '') or '').strip() or default
+        except Exception:
+            return default
+    return {
+        'name': _g('bank_name', BANK_DEFAULT['name']),
+        'account': _g('bank_account', BANK_DEFAULT['account']),
+        'holder': _g('bank_holder', BANK_DEFAULT['holder']),
+    }
+
+
+def _seconds_left(req):
+    """만료까지 남은 초 (expires_at 없으면 created_at + TTL 기준)"""
+    from datetime import datetime as _dt, timedelta as _td
+    now = _dt.utcnow()
+    raw = str((req or {}).get('expires_at') or '').strip()
+    try:
+        if raw:
+            exp = _dt.strptime(raw[:19], '%Y-%m-%d %H:%M:%S')
+        else:
+            created = _dt.strptime(str(req.get('created_at'))[:19], '%Y-%m-%d %H:%M:%S')
+            exp = created + _td(minutes=CHARGE_TTL_MINUTES)
+        return int((exp - now).total_seconds())
+    except Exception:
+        return 0
+
 # ============ 설정 ============
 GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -620,7 +668,7 @@ def reviews_page():
         orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
-# ============ 충전 신청 ============
+# ============ 충전 신청 (5분 유효 · 1인 1건 · 동일 입금자명 1건) ============
 @BP.route('/charge', methods=['POST'])
 @login_required
 def do_charge():
@@ -635,26 +683,99 @@ def do_charge():
     depositor = (request.form.get('depositor') or '').strip()[:20] or (session.get('store_name') or 'user')[:20]
     if amount < 1000 or amount > 500000:
         return redirect(url_for('store.me_page', err='amount'))
-    # 중복 충전 요청 방지: 대기 중인 요청이 있으면 추가 생성 금지 (1입금 多요청 악용 차단)
+
+    # 만료된 요청 정리 (5분 경과 → expired)
     try:
-        conn = db.get_conn()
-        c = conn.cursor()
-        c.execute("SELECT COUNT(*) AS n FROM charge_requests WHERE user_id=? AND status='pending'",
-                  (str(_uid()),))
-        pending = int(c.fetchone()['n'] or 0)
-        conn.close()
+        db.expire_stale_charge_requests()
     except Exception:
-        pending = 0
-    if pending > 0:
-        return redirect(url_for('store.me_page', err='pending'))
+        pass
+
+    # 1인 1건: 대기 중인 요청이 있으면 새로 만들지 않음
+    try:
+        pending = db.get_pending_charge_requests_by_user(str(_uid())) or []
+    except Exception:
+        pending = []
+    if pending:
+        return redirect(url_for('store.charge_page', rid=int(pending[0]['id'])))
+
+    # 동일 입금자명 1건: 같은 이름의 대기 요청이 있으면 거부
+    try:
+        dup = db.get_pending_by_depositor(depositor)
+    except Exception:
+        dup = None
+    if dup:
+        return redirect(url_for('store.me_page', err='dupname'))
+
     try:
         rid = db.create_charge_request(str(_uid()), session.get('store_name') or 'user',
-                                      depositor, amount)
-        logger.info(f"[store] charge #{rid} {amount:,}원 / {depositor}")
+                                       depositor, amount, ttl_minutes=CHARGE_TTL_MINUTES)
+        logger.info(f"[store] charge #{rid} {amount:,}원 / {depositor} (5분)")
     except Exception as ex:
         logger.warning(f"[store] charge fail: {ex}")
         return redirect(url_for('store.me_page', err='charge'))
-    return redirect(url_for('store.me_page', ok='charge'))
+    # 신청 직후 → 계좌·타이머가 있는 전용 페이지로 이동
+    return redirect(url_for('store.charge_page', rid=rid))
+
+
+def _load_charge(rid):
+    """본인 충전 요청만 로드 (없거나 남의 것이면 None)"""
+    try:
+        db.expire_stale_charge_requests()
+    except Exception:
+        pass
+    req = None
+    try:
+        req = db.get_charge_request(int(rid))
+    except Exception:
+        req = None
+    if not req or str(req.get('user_id')) != str(_uid()):
+        return None
+    return req
+
+
+@BP.route('/charge/<int:rid>')
+@login_required
+def charge_page(rid):
+    req = _load_charge(rid)
+    if not req:
+        abort(404)
+    left = _seconds_left(req)
+    status = str(req.get('status') or 'pending')
+    if status == 'pending' and left <= 0:
+        try:
+            db.expire_stale_charge_requests()
+        except Exception:
+            pass
+        req = db.get_charge_request(int(rid)) or req
+        status = str(req.get('status') or 'expired')
+    balance = 0
+    try:
+        balance = int(db.get_balance(str(_uid())) or 0)
+    except Exception:
+        balance = 0
+    return render_template_string(
+        CHARGE_TEMPLATE,
+        req=req, bank=_bank_info(), left=max(0, left), status=status,
+        balance=balance, ttl=CHARGE_TTL_MINUTES,
+        amount_fmt=_fmt(int(req.get('amount') or 0)),
+        base=_base_url(), me=_me())
+
+
+@BP.route('/api/charge/<int:rid>')
+@login_required
+def api_charge_one(rid):
+    req = _load_charge(rid)
+    if not req:
+        return jsonify({'ok': False, 'error': 'not_found'}), 404
+    left = max(0, _seconds_left(req))
+    status = str(req.get('status') or 'pending')
+    balance = 0
+    try:
+        balance = int(db.get_balance(str(_uid())) or 0)
+    except Exception:
+        balance = 0
+    return jsonify({'ok': True, 'status': status, 'seconds_left': left,
+                    'balance': balance, 'amount': int(req.get('amount') or 0)})
 
 
 @BP.route('/api/charges')

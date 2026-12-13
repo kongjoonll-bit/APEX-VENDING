@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>입금 안내 · APEX</title>
+<style>
+:root{--bg:#070a10;--panel:#0e131c;--line:rgba(148,163,184,.16);--mint:#3ad6a5;--gold:#f5c451;--muted:#8b96a8;--red:#ff7b7b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100dvh;background:radial-gradient(1100px 520px at 50% -12%,rgba(58,214,165,.15),transparent 62%),var(--bg);
+color:#eef2f8;font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:18px 14px}
+.card{width:min(432px,100%);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012)),var(--panel);
+border:1px solid var(--line);border-radius:22px;padding:22px 18px 18px;box-shadow:0 26px 64px rgba(0,0,0,.6);position:relative;overflow:hidden}
+.card::after{content:"";position:absolute;inset:0;background:radial-gradient(320px 140px at 88% -8%,rgba(245,196,81,.12),transparent 70%);pointer-events:none}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:900;letter-spacing:.14em;color:var(--mint);
+border:1px solid rgba(58,214,165,.35);background:rgba(58,214,165,.07);padding:5px 10px;border-radius:999px}
+h1{font-size:19px;margin:11px 0 5px;letter-spacing:-.02em}
+.sub{font-size:12.3px;color:var(--muted);margin:0 0 16px;line-height:1.62}
+.timer{display:flex;flex-direction:column;align-items:center;gap:9px;margin:2px 0 18px}
+.ring{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;position:relative;
+background:conic-gradient(var(--mint) calc(var(--p,1)*360deg),rgba(255,255,255,.07) 0);transition:background .4s linear}
+.ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#0b1017;border:1px solid var(--line)}
+.ring span{position:relative;font-size:31px;font-weight:900;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.ring.low{background:conic-gradient(var(--red) calc(var(--p,1)*360deg),rgba(255,255,255,.07) 0)}
+.ring.low span{color:var(--red)}
+.tlabel{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.5}
+.acct{border:1px solid rgba(58,214,165,.28);background:rgba(58,214,165,.055);border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);padding:3px 0}
+.row b{color:#dbe6f3;font-size:12.5px;font-weight:800}
+.acc{font-size:23px;font-weight:900;letter-spacing:.035em;color:#fff;margin:8px 0 10px;font-variant-numeric:tabular-nums;word-break:break-all}
+.copy{width:100%;border:0;border-radius:12px;padding:13px;font-size:13.5px;font-weight:900;cursor:pointer;
+background:linear-gradient(135deg,#3ad6a5,#1fae86);color:#04241a;box-shadow:0 10px 22px rgba(58,214,165,.25)}
+.copy:active{transform:translateY(1px)}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.meta div{border:1px solid var(--line);border-radius:13px;padding:10px 11px;background:rgba(255,255,255,.022)}
+.meta small{display:block;font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-bottom:4px}
+.meta b{font-size:15px;font-weight:900}
+.note{font-size:11.5px;color:var(--muted);line-height:1.65;border-top:1px solid var(--line);padding-top:12px;margin:12px 0 0}
+.note b{color:var(--gold);font-weight:900}
+.state{text-align:center;padding:6px 0 2px}
+.state .ic{font-size:38px;line-height:1}
+.state h2{font-size:17px;margin:8px 0 4px}
+.state p{font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.6}
+.btn{display:inline-block;text-decoration:none;font-size:13px;font-weight:900;border-radius:12px;padding:12px 18px;
+background:rgba(255,255,255,.06);border:1px solid var(--line);color:#e8eef7}
+.btn.p{background:linear-gradient(135deg,#f5c451,#e0a83a);color:#241a02;border:0}
+[hidden]{display:none!important}
+.foot{text-align:center;font-size:10.5px;color:#5f6b7c;margin-top:14px;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="badge">APEX · AUTO CHARGE</span>
+  <h1>입금 안내</h1>
+  <p class="sub">아래 <b style="color:#dbe6f3">금액</b>과 <b style="color:#dbe6f3">입금자명</b>을 정확히 입력해 이체하면 자동으로 충전됩니다.</p>
+
+  <div id="pendingWrap">
+    <div class="timer">
+      <div class="ring" id="ring"><span id="clock">05:00</span></div>
+      <div class="tlabel">남은 시간 <b id="tl" style="color:#dbe6f3">{{ ttl }}분</b> · 시간 내 입금 시 자동 충전</div>
+    </div>
+
+    <div class="acct">
+      <div class="row"><span>은행</span><b>{{ bank.name }}</b></div>
+      <div class="acc" id="acc">{{ bank.account }}</div>
+      <div class="row"><span>예금주</span><b>{{ bank.holder }}</b></div>
+      <button class="copy" id="copyBtn" type="button">계좌번호 복사</button>
+    </div>
+
+    <div class="meta">
+      <div><small>입금 금액</small><b>{{ amount_fmt }}원</b></div>
+      <div><small>입금자명</small><b>{{ req.depositor_name }}</b></div>
+    </div>
+
+    <p class="note">
+      · 요청번호 <b>#{{ req.id }}</b> · 신청 후 <b>{{ ttl }}분</b>이 지나면 자동 만료됩니다.<br>
+      · 입금자명이 다르거나 금액이 다르면 자동 충전되지 않습니다.<br>
+      · 만료 후에는 <b>다시 신청</b>해 주세요. (동일 입금자명은 1건만 가능)
+    </p>
+  </div>
+
+  <div class="state" id="doneWrap" hidden>
+    <div class="ic">✅</div>
+    <h2>충전 완료</h2>
+    <p><b id="doneAmt">{{ amount_fmt }}원</b>이 충전되었습니다.<br>현재 잔액 <b id="doneBal">{{ balance }}P</b></p>
+    <a class="btn p" href="/store">상품 보러가기</a>
+  </div>
+
+  <div class="state" id="expWrap" hidden>
+    <div class="ic">⏱</div>
+    <h2>요청이 만료되었습니다</h2>
+    <p>입금 시간({{ ttl }}분)이 지나 자동 만료되었습니다.<br>다시 신청하면 새 계좌 안내가 발급됩니다.</p>
+    <a class="btn" href="/store/me">다시 신청하기</a>
+  </div>
+
+  <div class="foot">APEX VENDING · SECURE DEPOSIT</div>
+</div>
+<script>
+(function(){
+  var RID = {{ req.id }};
+  var TOTAL = {{ ttl * 60 }};
+  var left = {{ left }};
+  var status = "{{ status }}";
+  var ring = document.getElementById('ring');
+  var clock = document.getElementById('clock');
+  var tl = document.getElementById('tl');
+  var pendingWrap = document.getElementById('pendingWrap');
+  var doneWrap = document.getElementById('doneWrap');
+  var expWrap = document.getElementById('expWrap');
+
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function paint(){
+    if (left < 0) left = 0;
+    clock.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+    var p = TOTAL > 0 ? Math.max(0, Math.min(1, left / TOTAL)) : 0;
+    ring.style.setProperty('--p', p);
+    ring.classList.toggle('low', left <= 60);
+    tl.textContent = left <= 60 ? (left + '초') : (Math.ceil(left / 60) + '분');
+  }
+  function showDone(bal){
+    status = 'completed';
+    pendingWrap.hidden = true;
+    expWrap.hidden = true;
+    doneWrap.hidden = false;
+    if (bal !== undefined && bal !== null) {
+      document.getElementById('doneBal').textContent = Number(bal).toLocaleString() + 'P';
+    }
+  }
+  function showExpired(){
+    status = 'expired';
+    pendingWrap.hidden = true;
+    doneWrap.hidden = true;
+    expWrap.hidden = false;
+  }
+  function poll(){
+    fetch('/store/api/charge/' + RID, {credentials:'same-origin', cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j || !j.ok) return;
+        if (typeof j.seconds_left === 'number' && j.seconds_left < left) left = j.seconds_left;
+        status = j.status;
+        if (status === 'completed') { showDone(j.balance); }
+        else if (status === 'expired' || status === 'cancelled') { showExpired(); }
+        else { paint(); }
+      }).catch(function(){});
+  }
+  function copyAccount(){
+    var acc = document.getElementById('acc').textContent.trim();
+    var btn = document.getElementById('copyBtn');
+    var done = function(){ var t = btn.textContent; btn.textContent = '복사 완료 ✓'; setTimeout(function(){ btn.textContent = t; }, 1400); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(acc).then(done).catch(function(){ fallback(); });
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = acc; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch(e) {}
+      document.body.removeChild(ta);
+    }
+  }
+  document.getElementById('copyBtn').addEventListener('click', copyAccount);
+
+  if (status === 'completed') { showDone({{ balance }}); return; }
+  if (status === 'expired' || status === 'cancelled') { showExpired(); return; }
+  paint();
+  setInterval(function(){
+    if (status !== 'pending') return;
+    left -= 1;
+    paint();
+    if (left <= 0) poll();
+  }, 1000);
+  setInterval(poll, 3000);
+})();
+
+</script>
+</body>
+</html>
