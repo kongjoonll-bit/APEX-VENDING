@@ -82,6 +82,17 @@ transform:skewX(-18deg);animation:sweep 4.6s ease-in-out infinite}
 @media(max-height:640px){.ring{width:100px;height:100px}.ring span{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+/* ── 버튼 모션 ── */
+.copy,.btn{position:relative;overflow:hidden;isolation:isolate;
+  transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .26s ease,background .24s ease,filter .2s}
+.copy::after,.btn::after{content:"";position:absolute;top:-20%;left:-130%;width:55%;height:140%;
+  transform:skewX(-16deg);pointer-events:none;opacity:0;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent)}
+.copy:hover::after,.btn:hover::after{animation:bshine .8s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes bshine{0%{left:-130%;opacity:.9}100%{left:135%;opacity:0}}
+.copy:active,.btn:active{transform:translateY(1px) scale(.98)}
+.copy:focus-visible,.btn:focus-visible{outline:2px solid rgba(58,214,165,.8);outline-offset:3px}
+
 /* ── 프리미엄 디테일 ── */
 @property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
 .card::before{content:"";position:absolute;inset:-1px;border-radius:23px;padding:1px;pointer-events:none;z-index:0;

@@ -127,6 +127,21 @@
             color: #5A6478;
         }
     </style>
+<style>
+        /* 버튼 모션 */
+        button,.btn{position:relative;overflow:hidden;isolation:isolate;
+            transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .26s ease,filter .2s}
+        button::after,.btn::after{content:"";position:absolute;top:-20%;left:-130%;width:55%;height:140%;
+            transform:skewX(-16deg);pointer-events:none;opacity:0;
+            background:linear-gradient(100deg,transparent,rgba(255,255,255,.32),transparent)}
+        button:hover::after,.btn:hover::after{animation:bshine .8s cubic-bezier(.16,1,.3,1) forwards}
+        @keyframes bshine{0%{left:-130%;opacity:.85}100%{left:135%;opacity:0}}
+        button:hover{transform:translateY(-2px)}
+        button:active{transform:translateY(1px) scale(.98)}
+        button:focus-visible{outline:2px solid rgba(61,220,151,.8);outline-offset:3px}
+        input:focus{box-shadow:0 0 0 3px rgba(61,220,151,.16)!important}
+        @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+    </style>
 </head>
 <body>
     <div class="login-box">

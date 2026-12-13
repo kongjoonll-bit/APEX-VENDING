@@ -124,7 +124,20 @@ box-shadow:0 20px 50px -20px rgba(0,0,0,.9);opacity:0;pointer-events:none;transi
 TEMPLATE = """<!doctype html><html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{{ d.product_name }} · APEX VENDING</title>
-<style>{{ css }}</style></head><body>
+<style>{{ css }}</style><style>
+.btn,button,a.btn{position:relative;overflow:hidden;isolation:isolate;
+transition:transform .18s cubic-bezier(.2,.7,.2,1),box-shadow .26s ease,background .24s ease,filter .2s}
+.btn::after,button::after{content:"";position:absolute;top:-20%;left:-130%;width:55%;height:140%;
+transform:skewX(-16deg);pointer-events:none;opacity:0;
+background:linear-gradient(100deg,transparent,rgba(255,255,255,.34),transparent)}
+.btn:hover::after,button:hover::after{animation:bshine .8s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes bshine{0%{left:-130%;opacity:.85}100%{left:135%;opacity:0}}
+.btn:hover,button:hover{transform:translateY(-2px)}
+.btn:active,button:active{transform:translateY(1px) scale(.98)}
+.btn:focus-visible,button:focus-visible{outline:2px solid rgba(58,214,165,.8);outline-offset:3px}
+::selection{background:rgba(58,214,165,.3)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
 <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
 <div class="grid"></div>
 <div class="wrap">
