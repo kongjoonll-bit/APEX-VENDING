@@ -79,7 +79,35 @@ def build_context():
         'stats': stats, 'products': products, 'reviews': reviews, 'live': live,
         'invite': _invite(),
         'site': _site(),
+        'total_sales': _total_sales(stats),
+        'total_users': _total_users(stats),
+        'users_known': _num_setting('stats_base_users', 0) > 0,
+        'since_year': _since_year(),
     }
+
+
+def _num_setting(key, default=0):
+    try:
+        return max(0, int(float(str(db.get_setting(key, '') or default))))
+    except Exception:
+        return default
+
+
+def _total_sales(stats):
+    """과거 누적 실적(설정) + 현재 DB 판매 건수"""
+    return _num_setting('stats_base_sales', 0) + int(stats.get('sold') or 0)
+
+
+def _total_users(stats):
+    """과거 누적 고객(설정, 없으면 0) + 현재 DB 가입자"""
+    return _num_setting('stats_base_users', 0) + int(stats.get('users') or 0)
+
+
+def _since_year():
+    try:
+        return str(db.get_setting('store_since_year', '') or '2022')[:4]
+    except Exception:
+        return '2022'
 
 
 def _site():

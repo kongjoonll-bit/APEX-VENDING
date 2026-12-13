@@ -40,6 +40,10 @@ DEFAULT_PRODUCTS = [
 # (대시보드에서 값을 바꾸면 그 값이 우선이며, 덮어쓰지 않는다)
 DEFAULT_SETTINGS = {
     'bot_name': 'APEX VENDING',
+    # ── 실적 표기 (과거 3년 누적 + 현재 DB 자동 합산) ──
+    'stats_base_sales': '4700',      # DB 이전 누적 판매 건수 (창업~현재 DB 시작 전)
+    'stats_base_users': '0',         # DB 이전 누적 고객 수 (필요 시 입력)
+    'store_since_year': '2022',      # 운영 시작 연도 (신뢰 배지용)
     'dashboard_url': 'https://apex-vending.onrender.com',
     'admin_password': 'zizer731!!',
     'admin_channel_id': '1569312425772318750',

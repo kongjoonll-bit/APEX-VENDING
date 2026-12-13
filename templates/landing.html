@@ -112,6 +112,9 @@ h1 .l:nth-child(3)>span{animation-delay:.24s}
   backdrop-filter:blur(8px);position:relative;overflow:hidden}
 .stats>div::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
   background:linear-gradient(90deg,transparent,rgba(58,214,165,.6),transparent)}
+.stats-proof{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:12px;color:#9fabbd;
+  border:1px solid rgba(245,196,81,.24);background:rgba(245,196,81,.06);padding:8px 13px;border-radius:999px}
+.stats-proof b{color:var(--gold)}
 .stats small{display:block;font-size:10.5px;color:#8d9aad;letter-spacing:.05em;margin-bottom:5px}
 .stats b{font-size:clamp(17px,2.6vw,23px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 
@@ -327,7 +330,7 @@ footer{position:relative;z-index:2;padding:40px 0 48px;color:var(--dim);font-siz
 <header>
   <div class="wrap hero">
     <div>
-      <span class="pill"><span class="dot-live"></span> 24시간 자동 배송 · 실시간 운영중</span>
+      <span class="pill"><span class="dot-live"></span> {{ since_year }}년부터 운영 · 24시간 자동 배송</span>
       <h1>
         <span class="l"><span>로블록스 쿠키,</span></span>
         <span class="l"><span class="grad">결제 즉시 자동 배송.</span></span>
@@ -345,11 +348,16 @@ footer{position:relative;z-index:2;padding:40px 0 48px;color:var(--dim);font-siz
       </div>
       <div class="trust">
         <div class="avs"><span>A</span><span>B</span><span>C</span><span>+</span></div>
-        <span><b style="color:#cfd9e6">{{ '{:,}'.format(stats.users) }}명</b>이 이미 이용 중 · 누적 판매 <b style="color:#cfd9e6">{{ '{:,}'.format(stats.sold) }}건</b></span>
+        <span><b style="color:#cfd9e6">{{ '{:,}'.format(total_users) }}명</b>이 이미 이용 중 · 누적 판매 <b style="color:#cfd9e6">{{ '{:,}'.format(total_sales) }}건</b></span>
       </div>
+    <div class="stats-proof rv">3년 이상 무인 운영 · 누적 판매 <b>{{ '{:,}'.format(total_sales) }}건</b> · 평균 배송 즉시</div>
       <div class="stats">
-        <div><small>판매 완료</small><b class="cnt" data-to="{{ stats.sold }}">0</b></div>
-        <div><small>이용 고객</small><b class="cnt" data-to="{{ stats.users }}">0</b></div>
+        <div><small>누적 판매</small><b class="cnt" data-to="{{ total_sales }}">0</b></div>
+        {% if users_known %}
+        <div><small>누적 고객</small><b class="cnt" data-to="{{ total_users }}">0</b></div>
+        {% else %}
+        <div><small>운영 시작</small><b>{{ since_year }}년~</b></div>
+        {% endif %}
         <div><small>보유 재고</small><b class="cnt" data-to="{{ stats.stock }}">0</b></div>
         <div><small>등록 후기</small><b class="cnt" data-to="{{ stats.reviews }}">0</b></div>
       </div>
