@@ -671,19 +671,25 @@ def do_stock_cancel():
 
 @BP.route('/reviews')
 def reviews_page():
-    rows = []
+    rows, prods = [], []
     try:
         conn = db.get_conn()
         c = conn.cursor()
         c.execute("SELECT id, username, product_name, rating, content, created_at, "
-                  "(image IS NOT NULL) AS has_img FROM store_reviews ORDER BY id DESC LIMIT 30")
+                  "(image IS NOT NULL) AS has_img FROM store_reviews ORDER BY id DESC LIMIT 40")
         rows = [dict(r) for r in c.fetchall()]
         conn.close()
     except Exception:
         rows = []
+    try:
+        prods = db.get_products() or []
+    except Exception:
+        prods = []
     return render_template_string(
-        TEMPLATE, page='reviews', me=_me(), products=[], cats=[], rate=0, reviews=rows,
-        fmt=_fmt, csrf=_csrf(), base=_base_url(), err=None, ok=None,
+        TEMPLATE, page='reviews', me=_me(), products=prods, cats=[], rate=0, reviews=rows,
+        fmt=_fmt, csrf=_csrf(), base=_base_url(),
+        err=request.args.get('err'), ok=request.args.get('ok'),
+        is_admin=bool(session.get('admin_logged_in')),
         orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
@@ -1474,33 +1480,41 @@ MAX_IMG = 2 * 1024 * 1024
 def do_review():
     if not _check_csrf():
         abort(400)
-    if not _rate('review:' + _ip(), 6, 300):
-        abort(429)
+    if not _rate('review:' + _ip(), 10, 300):
+        return redirect(url_for('store.reviews_page', err='rate'))
     try:
         rating = max(1, min(5, int(request.form.get('rating') or 5)))
     except Exception:
         rating = 5
     content = (request.form.get('content') or '').strip()
-    pid = request.form.get('product_id') or ''
-    if len(''.join(content.split())) < 10:
+    pid = (request.form.get('product_id') or request.form.get('pid') or '').strip()
+    if len(''.join(content.split())) < 5:
         return redirect(url_for('store.reviews_page', err='short'))
 
-    image, itype = None, None
+    image, itype, img_warn = None, None, ''
     f = request.files.get('image')
     if f and f.filename:
         mime = (f.mimetype or '').lower()
-        if mime not in ALLOWED_IMG:
-            return redirect(url_for('store.reviews_page', err='imgtype'))
         data = f.read(MAX_IMG + 1)
         if len(data) > MAX_IMG:
-            return redirect(url_for('store.reviews_page', err='imgsize'))
-        head = data[:12]
-        ok = ((mime == 'image/png' and head[:4] == b'\x89PNG') or
-              (mime == 'image/jpeg' and head[:2] == b'\xff\xd8') or
-              (mime == 'image/webp' and head[:4] == b'RIFF' and data[8:12] == b'WEBP'))
-        if not ok:
-            return redirect(url_for('store.reviews_page', err='imgbad'))
-        image, itype = data, mime
+            img_warn = 'imgsize'          # 내용은 저장하고 이미지만 제외
+        elif len(data) < 24:
+            img_warn = 'imgbad'
+        else:
+            head = data[:12]
+            # 매직바이트로 실제 형식 판별 (mimetype 이 부정확해도 통과)
+            if head[:4] == b'\x89PNG':
+                itype = 'image/png'
+            elif head[:2] == b'\xff\xd8':
+                itype = 'image/jpeg'
+            elif head[:4] == b'RIFF' and data[8:12] == b'WEBP':
+                itype = 'image/webp'
+            else:
+                itype = None
+            if itype:
+                image = data
+            else:
+                img_warn = 'imgtype'
 
     pname = ''
     try:
@@ -1537,7 +1551,76 @@ def do_review():
             ],
             'footer': {'text': 'APEX 로블쿠키 · 후기'},
         })
-    return redirect(url_for('store.reviews_page', ok='review'))
+    return redirect(url_for('store.reviews_page', ok=('review_img' if image else 'review'),
+                            warn=(img_warn or '')))
+
+
+@BP.route('/reviews/<int:rid>/delete', methods=['POST'])
+def review_delete(rid):
+    """관리자 후기 삭제"""
+    if not session.get('admin_logged_in'):
+        abort(403)
+    if not _check_csrf():
+        abort(400)
+    try:
+        conn = db.get_conn()
+        conn.execute("DELETE FROM store_reviews WHERE id=?", (int(rid),))
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] review delete: {ex}")
+        return redirect(url_for('store.reviews_page', err='review'))
+    return redirect(url_for('store.reviews_page', ok='deleted'))
+
+
+@BP.route('/reviews/bulk', methods=['POST'])
+def reviews_bulk():
+    """관리자 일괄 등록 — 한 줄에 하나: '별점|닉네임|상품명|내용' (간단히 '닉네임|내용'도 가능)"""
+    if not session.get('admin_logged_in'):
+        abort(403)
+    if not _check_csrf():
+        abort(400)
+    raw = (request.form.get('lines') or '').strip()
+    if not raw:
+        return redirect(url_for('store.reviews_page', err='bulkempty'))
+    added = 0
+    try:
+        conn = db.get_conn()
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = [x.strip() for x in line.split('|')]
+            rating, name, pname, content = 5, '', '', ''
+            if len(parts) >= 4:
+                try:
+                    rating = max(1, min(5, int(parts[0])))
+                except Exception:
+                    rating = 5
+                name, pname, content = parts[1], parts[2], '|'.join(parts[3:])
+            elif len(parts) == 3:
+                try:
+                    rating = max(1, min(5, int(parts[0])))
+                except Exception:
+                    rating = 5
+                name, content = parts[1], parts[2]
+            else:
+                name = parts[0] if parts else ''
+                content = parts[1] if len(parts) > 1 else ''
+            content = content.strip()[:800]
+            if len(content) < 2:
+                continue
+            conn.execute(
+                "INSERT INTO store_reviews (user_id, username, product_id, product_name, "
+                "rating, content) VALUES (?,?,?,?,?,?)",
+                ('admin', (name or '구매자')[:40], None, pname[:80], rating, content))
+            added += 1
+        conn.commit()
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[store] review bulk: {ex}")
+        return redirect(url_for('store.reviews_page', err='review'))
+    return redirect(url_for('store.reviews_page', ok='bulk%d' % added))
 
 
 @BP.route('/review-image/<int:rid>')
