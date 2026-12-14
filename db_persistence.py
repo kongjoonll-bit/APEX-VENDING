@@ -32,7 +32,7 @@ import requests
 
 API = 'https://discord.com/api/v10'
 FILE_PREFIX = 'apex-vending-db'
-DEFAULT_INTERVAL = 60
+DEFAULT_INTERVAL = 900
 DEFAULT_KEEP = 5
 MAX_CANDIDATES = 12          # 복원 시도할 최대 백업 수
 HTTP_TIMEOUT = 20
@@ -208,17 +208,49 @@ def _headers():
     return {'Authorization': f'Bot {_token()}'}
 
 
+# 전역(봇 토큰 단위) 레이트리밋 백오프 — 429가 오면 모든 Discord 호출을 잠시 멈춘다
+_RL = {'until': 0.0, 'hits': 0}
+
+
+def _rl_wait():
+    left = float(_RL['until']) - time.time()
+    return max(0.0, left)
+
+
 def _request(method, url, **kwargs):
-    """Discord API 호출 + 429(레이트리밋) 1회 재시도"""
+    """Discord API 호출 — 429 시 retry_after 만큼 대기 후 최대 3회 재시도"""
     kwargs.setdefault('timeout', HTTP_TIMEOUT)
-    r = requests.request(method, url, **kwargs)
-    if r.status_code == 429:
+    r = None
+    for attempt in range(3):
+        left = _rl_wait()
+        if left > 0:
+            time.sleep(min(left, 120))
         try:
-            wait = float((r.json() or {}).get('retry_after', 2))
+            r = requests.request(method, url, **kwargs)
         except Exception:
-            wait = 2.0
-        time.sleep(min(max(wait, 0.5), 10.0))
-        r = requests.request(method, url, **kwargs)
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+            continue
+        if r.status_code != 429:
+            return r
+        # 429 → 백오프
+        try:
+            wait = float((r.json() or {}).get('retry_after', 0) or 0)
+        except Exception:
+            wait = 0.0
+        if wait <= 0:
+            try:
+                wait = float(r.headers.get('Retry-After') or 0)
+            except Exception:
+                wait = 0.0
+        if wait <= 0:
+            wait = 5.0 * (attempt + 1)
+        wait = min(max(wait, 1.0), 60.0)
+        _RL['until'] = max(_RL['until'], time.time() + wait)
+        _RL['hits'] += 1
+        print('[DB-BACKUP] 429 감지 → %.1f초 후 재시도 (%d/3)' % (wait, attempt + 1))
+        time.sleep(wait)
     return r
 
 
@@ -445,9 +477,16 @@ def backup_once(db_path, force=True, reason=''):
             return True
         # 2) 최소 간격 보호 (디스코드 레이트리밋/대역폭)
         gap = time.time() - float(_state['last_backup_at'] or 0)
-        min_gap = max(30, _env_int('DB_BACKUP_MIN_INTERVAL_SEC', 120))
+        min_gap = max(300, _env_int('DB_BACKUP_MIN_INTERVAL_SEC', 600))
         if _state['last_backup_at'] and gap < min_gap:
             return False
+
+    if _rl_wait() > 0:
+        print('[DB-BACKUP] 레이트리밋 백오프 중(%.0f초) → 업로드 스킵' % _rl_wait())
+        return False
+    _last_try = float(_state.get('last_try_at') or 0)
+    if _last_try and (time.time() - _last_try) < 300:
+        return False
 
     channel = _channel_id()
     stamp = time.strftime('%Y%m%d-%H%M%S')
@@ -465,6 +504,7 @@ def backup_once(db_path, force=True, reason=''):
                      headers=_headers(),
                      data={'payload_json': json.dumps({'content': text})},
                      files={'files[0]': (filename, data, 'application/gzip')})
+        _state['last_try_at'] = time.time()
         if r.status_code not in (200, 201):
             _state['last_error'] = '업로드 실패 HTTP %s: %s' % (r.status_code, r.text[:160])
             print('[DB-BACKUP] 업로드 실패 %s: %s' % (r.status_code, r.text[:200]))
@@ -705,7 +745,7 @@ def start_backup_loop(db_path):
     if not enabled():
         print('[DB-BACKUP] 자동 백업 비활성 (역할=%s, 토큰/채널 설정 확인)' % role())
         return None
-    interval = max(15, _env_int('DB_BACKUP_INTERVAL_SEC', DEFAULT_INTERVAL))
+    interval = max(300, _env_int('DB_BACKUP_INTERVAL_SEC', DEFAULT_INTERVAL))
 
     def _loop():
         _state['loop_running'] = True

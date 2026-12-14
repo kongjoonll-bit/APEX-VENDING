@@ -3283,3 +3283,9 @@ def api_pwa_icon_reset():
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/favicon.ico')
+def favicon_ico():
+    """브라우저 기본 파비콘 요청 대응 (앱 아이콘 재사용)"""
+    return serve_app_icon()
