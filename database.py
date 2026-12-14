@@ -58,7 +58,8 @@ DEFAULT_SETTINGS = {
     'coupon_enabled': '1',
     'pwa_enabled': '1',
     'review_req_enabled': '1',
-    'review_req_delay_min': '45',      # 운영 시작 연도 (신뢰 배지용)
+    'review_req_delay_min': '45',
+    'review_req_since': '',      # 운영 시작 연도 (신뢰 배지용)
     'admin_username': 'kongqn0423',
     'dashboard_url': 'https://apex-cookie.shop',
     'admin_password': 'pbkdf2$200000$20cab4136be5892323bbd3a685678005$5ae573851c8454d1d862edf8b9c7963f2385ea958f660169b0c05508d65119ea',
@@ -168,6 +169,16 @@ def init_db():
             pass
     try:
         c.execute('ALTER TABLE deliveries ADD COLUMN review_req_sent INTEGER DEFAULT 0')
+    except Exception:
+        pass
+    # 후기 요청 DM 기준 시점 (이 시각 이전 구매는 절대 발송하지 않음)
+    try:
+        _since = c.execute("SELECT value FROM settings WHERE key='review_req_since'").fetchone()
+        if not _since or not str(_since[0] or '').strip():
+            c.execute("UPDATE deliveries SET review_req_sent=1 WHERE COALESCE(review_req_sent,0)=0")
+            _cut = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
+            c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('review_req_since', ?)", (_cut,))
+            c.connection.commit()
     except Exception:
         pass
     try:
@@ -2699,13 +2710,23 @@ def record_login_ip(username, ip):
 def pending_review_requests(minutes=45, limit=20):
     try:
         conn = get_conn()
-        rows = conn.execute(
-            "SELECT d.id, d.user_id, d.order_id, d.product_name FROM deliveries d "
-            "WHERE COALESCE(d.review_req_sent,0)=0 "
-            "AND datetime(d.created_at, '+%d minutes') <= datetime('now') "
-            "AND NOT EXISTS (SELECT 1 FROM store_reviews r WHERE r.user_id=d.user_id "
-            "                AND r.product_name=d.product_name) "
-            "ORDER BY d.id ASC LIMIT ?" % max(1, int(minutes)), (int(limit),)).fetchall()
+        _since = ''
+        try:
+            _since = str(get_setting('review_req_since', '') or '').strip()
+        except Exception:
+            _since = ''
+        _sql = ("SELECT d.id, d.user_id, d.order_id, d.product_name, d.created_at FROM deliveries d "
+                "WHERE COALESCE(d.review_req_sent,0)=0 "
+                "AND datetime(d.created_at, '+%d minutes') <= datetime('now') "
+                "AND NOT EXISTS (SELECT 1 FROM store_reviews r WHERE r.user_id=d.user_id "
+                "                AND r.product_name=d.product_name) ")
+        _args = []
+        if _since:
+            _sql += "AND d.created_at >= ? "
+            _args.append(_since)
+        _sql += "ORDER BY d.id ASC LIMIT ?"
+        _args.append(int(limit))
+        rows = conn.execute(_sql % max(1, int(minutes)), tuple(_args)).fetchall()
         conn.close()
         return [dict(r) for r in rows]
     except Exception:

@@ -1720,9 +1720,16 @@ def start_review_request_loop():
                         pt = int(float(db.get_setting('review_reward_points', '50') or 50))
                     except Exception:
                         pt = 50
-                    base = _base_url()
+                    base = (_base_url() or 'https://apex-cookie.shop').rstrip('/')
+                    if 'apex-cookie.shop' not in base:
+                        base = 'https://apex-cookie.shop'
+                    since = str(db.get_setting('review_req_since', '') or '').strip()
                     for row in db.pending_review_requests(minutes=mins, limit=10):
                         uid = str(row.get('user_id') or '').strip()
+                        # 기준 시점 이전(과거 구매) 건은 발송하지 않음
+                        if since and str(row.get('created_at') or '') < since:
+                            db.mark_review_req_sent(row['id'])
+                            continue
                         if not uid:
                             db.mark_review_req_sent(row['id'])
                             continue
@@ -1735,7 +1742,7 @@ def start_review_request_loop():
                                 'color': 0xF0C75E,
                                 'fields': [
                                     {'name': '▸ 작성 혜택', 'value': '%dP 즉시 지급 (1일 2회까지)' % pt, 'inline': False},
-                                    {'name': '▸ 작성하러 가기', 'value': (base + '/store/reviews') if base else '/store/reviews', 'inline': False},
+                                    {'name': '▸ 작성하러 가기', 'value': base + '/store/reviews', 'inline': False},
                                 ],
                                 'footer': {'text': 'APEX 로블쿠키'},
                             })
