@@ -1046,6 +1046,12 @@ def handle_deposit(amount, text, depositor=None):
 # 토스 입금 모니터에 입금 처리 콜백 연결
 toss_monitor.on_deposit = handle_deposit
 
+@app.route('/healthz')
+def healthz():
+    """Render 포트 헬스체크용 (DB/봇과 무관하게 즉시 200)"""
+    return jsonify({'ok': True, 'ts': int(time.time())})
+
+
 # ============ AUTH DECORATOR ============
 def login_required(f):
     @wraps(f)

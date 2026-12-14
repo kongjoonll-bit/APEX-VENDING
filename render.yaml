@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon          # US (Oregon) — Singapore 리전에서 Discord/Cloudflare IP 차단(1015) 발생
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn main:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --graceful-timeout 30 --access-logfile - --error-logfile -
+    startCommand: python main.py
     autoDeploy: false
     envVars:
       - key: DISCORD_TOKEN
@@ -20,7 +20,7 @@ services:
       - key: DB_BACKUP_AUTO
         value: "1"
       - key: DB_BACKUP_INTERVAL_SEC
-        value: "60"
+        value: "900"
       - key: DB_BACKUP_KEEP
         value: "5"
       - key: DB_RESTORE_ON_START
