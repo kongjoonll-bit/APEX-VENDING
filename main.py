@@ -1466,6 +1466,72 @@ def api_stock_board_refresh():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+# ============ 쿠폰 관리 ============
+@app.route('/api/coupons', methods=['GET'])
+@login_required
+def api_coupons():
+    return jsonify({'success': True, 'coupons': db.coupon_list()})
+
+
+@app.route('/api/coupons', methods=['POST'])
+@login_required
+def api_coupon_create():
+    d = request.json or {}
+    code = (d.get('code') or '').strip().upper()
+    if not code or len(code) > 32:
+        return jsonify({'success': False, 'error': '쿠폰 코드를 입력해 주세요.'}), 400
+    try:
+        db.coupon_create(
+            code,
+            discount_amount=int(d.get('discount_amount') or 0),
+            discount_type=(d.get('discount_type') or 'amount'),
+            percent=int(d.get('percent') or 0),
+            max_uses=int(d.get('max_uses') or 0),
+            expires_at=(d.get('expires_at') or ''),
+            min_amount=int(d.get('min_amount') or 0),
+            per_user=int(d.get('per_user') or 1))
+        return jsonify({'success': True, 'code': code})
+    except Exception as e:
+        msg = '이미 존재하는 코드입니다.' if 'UNIQUE' in str(e).upper() else str(e)
+        return jsonify({'success': False, 'error': msg}), 400
+
+
+@app.route('/api/coupons/<int:cid>', methods=['DELETE'])
+@login_required
+def api_coupon_delete(cid):
+    db.coupon_delete(cid)
+    return jsonify({'success': True})
+
+
+@app.route('/api/coupons/<int:cid>/toggle', methods=['POST'])
+@login_required
+def api_coupon_toggle(cid):
+    db.coupon_toggle(cid)
+    return jsonify({'success': True})
+
+
+# ============ 유저 차단/조회 ============
+@app.route('/api/users/<uid>/stats', methods=['GET'])
+@login_required
+def api_user_stats(uid):
+    try:
+        conn = db.get_conn()
+        u = conn.execute("SELECT * FROM users WHERE user_id=?", (str(uid),)).fetchone()
+        if not u:
+            conn.close()
+            return jsonify({'success': False, 'error': '유저를 찾을 수 없습니다.'}), 404
+        u = dict(u)
+        orders = conn.execute("SELECT COUNT(*) FROM orders WHERE user_id=?", (str(uid),)).fetchone()[0]
+        spent = conn.execute("SELECT COALESCE(SUM(amount),0) FROM orders WHERE user_id=? "
+                             "AND status IN ('completed','confirmed')", (str(uid),)).fetchone()[0]
+        last = conn.execute("SELECT MAX(created_at) FROM orders WHERE user_id=?", (str(uid),)).fetchone()[0]
+        conn.close()
+        return jsonify({'success': True, 'user': u, 'orders': int(orders or 0),
+                        'spent': int(spent or 0), 'last_order': last or ''})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 # --- Settings ---
 @app.route('/api/db/backup', methods=['POST'])
 @login_required
@@ -2800,6 +2866,13 @@ def _delayed_startup(delay: float = 3.0):
                         pass
                     time.sleep(60)
             threading.Thread(target=_expire_loop, daemon=True, name='charge-expire').start()
+
+            # 배송 후 후기 요청 DM (관리자 설정으로 ON/OFF)
+            try:
+                import store_page as _store_mod
+                _store_mod.start_review_request_loop()
+            except Exception as _e:
+                logger.warning(f"[REVIEW-REQ] 시작 실패: {_e}")
             if db_persistence.enabled():
                 st = db_persistence.status(db.DB_PATH)
                 logger.info(f"[DB-BACKUP] 자동 백업 시작 (채널 {st['channel']}, "

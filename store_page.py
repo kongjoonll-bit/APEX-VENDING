@@ -1198,6 +1198,12 @@ def do_signup():
         abort(400)
     if not _rate('signup:' + _ip(), 5, 600):
         return redirect(url_for('store.page_login', err='slow'))
+    try:
+        _ip_limit = int(float(db.get_setting('signup_ip_limit', '2') or 2))
+    except Exception:
+        _ip_limit = 2
+    if _ip_limit > 0 and db.ip_signup_count(_ip()) >= _ip_limit:
+        return redirect(url_for('store.page_login', err='ip'))
     u = (request.form.get('username') or '').strip()
     pw = (request.form.get('password') or '')
     pw2 = (request.form.get('password2') or '')
@@ -1223,6 +1229,10 @@ def do_signup():
     except Exception as ex:
         logger.warning(f"[store] signup: {ex}")
         return redirect(url_for('store.page_login', err='save'))
+    try:
+        db.record_signup_ip(u, _ip())
+    except Exception:
+        pass
     _login_success(u, did)
     return redirect(url_for('store.index', ok='signup'))
 
@@ -1568,11 +1578,29 @@ def cart_page():
         bal = int(db.get_balance(_uid()) or 0)
     except Exception:
         bal = 0
+
+    # 쿠폰 (세션에 저장된 코드 검증)
+    coupon_code, coupon_disc, coupon_msg = '', 0, ''
+    _code = str(session.get('coupon') or '').strip().upper()
+    if _code and total > 0:
+        try:
+            _okc, _disc, _msg = db.coupon_check(_code, str(_uid()), total)
+        except Exception:
+            _okc, _disc, _msg = False, 0, ''
+        if _okc:
+            coupon_code, coupon_disc = _code, _disc
+        else:
+            coupon_msg = _msg
+            session.pop('coupon', None)
+    pay_total = max(0, total - coupon_disc)
+
     return render_template_string(
         TEMPLATE, page='cart', me=me, products=[], cats=[], rate=rate, fmt=_fmt,
         csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
         base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
         cart_items=items, cart_total=total, balance=bal, hot_ids=[], live=[], stats={},
+        coupon_code=coupon_code, coupon_disc=coupon_disc, coupon_msg=coupon_msg,
+        pay_total=pay_total,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
@@ -1587,6 +1615,26 @@ def cart_remove():
     return redirect(url_for('store.cart_page'))
 
 
+@BP.route('/cart/coupon', methods=['POST'])
+@login_required
+def cart_coupon():
+    if not _check_csrf():
+        abort(400)
+    code = (request.form.get('code') or '').strip().upper()[:32]
+    if code:
+        session['coupon'] = code
+    return redirect(url_for('store.cart_page', ok='coupon'))
+
+
+@BP.route('/cart/coupon/clear', methods=['POST'])
+@login_required
+def cart_coupon_clear():
+    if not _check_csrf():
+        abort(400)
+    session.pop('coupon', None)
+    return redirect(url_for('store.cart_page'))
+
+
 @BP.route('/cart/checkout', methods=['POST'])
 @login_required
 def cart_checkout():
@@ -1598,20 +1646,98 @@ def cart_checkout():
     if not cart:
         return redirect(url_for('store.cart_page', err='empty'))
     uid, name = str(_uid()), session.get('store_name') or 'user'
-    links, fails = [], []
+    try:
+        _rate_now = int(db.get_tier_discount(uid) or 0)
+    except Exception:
+        _rate_now = 0
+    _pmap, _plist = {}, {}
+    for p in db.get_products(active_only=True):
+        _pmap[int(p['id'])] = _unit_price(p, _rate_now)
+        _plist[int(p['id'])] = p.get('name') or ''
+    links, fails, purchased_total = [], [], 0
     for pid, q in list(cart.items()):
         ok, ls, err = _do_purchase(uid, name, int(pid), int(q))
         if ok:
             links.extend(ls)
             cart.pop(pid, None)
+            try:
+                purchased_total += int(_pmap.get(int(pid), 0)) * int(q)
+            except Exception:
+                pass
         else:
             fails.append(err)
     session['cart'] = cart
     if links:
         session['store_deliveries'] = (links + (session.get('store_deliveries') or []))[:20]
+
+    # ── 쿠폰 적용 (실제 결제된 금액 기준으로 할인액 환급) ──
+    _code = str(session.get('coupon') or '').strip().upper()
+    if links and _code and purchased_total > 0:
+        try:
+            _okc, _disc, _msg = db.coupon_check(_code, uid, purchased_total)
+            if _okc and _disc > 0:
+                db.add_balance(uid, name, _disc, trans_type='coupon',
+                               description='쿠폰 %s 사용 (-%dP)' % (_code, _disc))
+                db.coupon_mark_used(_code)
+                session.pop('coupon', None)
+                logger.info('[store] coupon %s used by %s: -%dP' % (_code, uid, _disc))
+        except Exception as ex:
+            logger.warning('[store] coupon apply: %s' % ex)
+
     if not links:
         return redirect(url_for('store.cart_page', err=(fails[0] if fails else 'fail')))
     return redirect(url_for('store.me_page', ok='buy'))
+
+
+def start_review_request_loop():
+    """배송 후 N분 지난 구매에 후기 요청 DM (관리자 설정으로 ON/OFF)"""
+    import threading as _th
+
+    def _loop():
+        import time as _t
+        _t.sleep(90)
+        while True:
+            try:
+                on = str(db.get_setting('review_req_enabled', '1') or '1').strip().lower()
+                if on in ('1', 'true', 'on', 'yes'):
+                    try:
+                        mins = int(float(db.get_setting('review_req_delay_min', '45') or 45))
+                    except Exception:
+                        mins = 45
+                    try:
+                        pt = int(float(db.get_setting('review_reward_points', '50') or 50))
+                    except Exception:
+                        pt = 50
+                    base = _base_url()
+                    for row in db.pending_review_requests(minutes=mins, limit=10):
+                        uid = str(row.get('user_id') or '').strip()
+                        if not uid:
+                            db.mark_review_req_sent(row['id'])
+                            continue
+                        try:
+                            _dm(uid, embed={
+                                'title': '후기 작성하고 %dP 받기' % pt,
+                                'description': ('구매하신 **%s** 은(는) 만족하셨나요?\n'
+                                                '후기를 남겨주시면 **%dP**를 즉시 지급해 드립니다.'
+                                                % (row.get('product_name') or '상품', pt)),
+                                'color': 0xF0C75E,
+                                'fields': [
+                                    {'name': '▸ 작성 혜택', 'value': '%dP 즉시 지급 (1일 2회까지)' % pt, 'inline': False},
+                                    {'name': '▸ 작성하러 가기', 'value': (base + '/store/reviews') if base else '/store/reviews', 'inline': False},
+                                ],
+                                'footer': {'text': 'APEX 로블쿠키'},
+                            })
+                        except Exception as _e:
+                            logger.warning('[store] review dm: %s' % _e)
+                        db.mark_review_req_sent(row['id'])
+            except Exception as ex:
+                logger.warning('[store] review loop: %s' % ex)
+            _t.sleep(300)
+
+    t = _th.Thread(target=_loop, daemon=True, name='review-request')
+    t.start()
+    logger.info('[store] 후기 요청 DM 루프 시작')
+    return t
 
 
 # ============ 등록 ============

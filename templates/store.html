@@ -89,7 +89,12 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
     backdrop-filter:blur(10px) saturate(120%);-webkit-backdrop-filter:blur(10px) saturate(120%)}
   body.hasbg nav{background:rgba(5,7,12,.55)}
   body.hasbg .thumb{background:rgba(10,15,22,.45)}
-</style></head>
+</style>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#05070c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
 <body class="{{ 'xmas ' if xmas else '' }}{{ 'hasbg' if has_bg else '' }}">
 {% if xmas %}<div class="xmas-bar">MERRY CHRISTMAS · 연말 한정 할인 진행중</div>{% endif %}
 {% if bg_url %}
@@ -488,6 +493,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
         {% elif err == 'pw' %}비밀번호는 8자 이상이며 두 칸이 같아야 합니다.
         {% elif err == 'exists' %}이미 사용 중인 아이디입니다.
         {% elif err == 'slow' %}요청이 너무 많습니다. 잠시 후 다시 시도해주세요.
+        {% elif err == 'ip' %}같은 네트워크에서 생성할 수 있는 계정 수를 초과했습니다. 관리자에게 문의해 주세요.
         {% else %}입력값을 확인해 주세요. ({{ err }}){% endif %}
       </p>
       {% endif %}
@@ -710,13 +716,33 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       </tr>
     {% endfor %}
     </tbody></table>
+    <div style="margin-top:14px;padding-top:14px;border-top:1px dashed rgba(148,163,184,.2)">
+      <form method="post" action="/store/cart/coupon" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="code" placeholder="쿠폰 코드 입력" maxlength="32" value="{{ coupon_code or '' }}"
+               style="flex:1;min-width:160px">
+        <button class="btn btn-gold" style="flex:0 0 auto">쿠폰 적용</button>
+        {% if coupon_code %}
+        <button class="btn btn-ghost" formaction="/store/cart/coupon/clear" style="flex:0 0 auto">해제</button>
+        {% endif %}
+      </form>
+      {% if coupon_code %}
+      <p style="margin:8px 0 0;font-size:12.5px;color:#7ff0bb">
+        쿠폰 <b>{{ coupon_code }}</b> 적용됨 · <b>-{{ fmt(coupon_disc) }}P</b></p>
+      {% elif coupon_msg %}
+      <p style="margin:8px 0 0;font-size:12.5px;color:#ff9f9f">{{ coupon_msg }}</p>
+      {% endif %}
+    </div>
+
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px">
-      <div style="font-size:13px;color:#8b96a8">총 결제
-        <b style="font-size:19px;color:#fff;margin-left:6px">{{ fmt(cart_total) }}원</b></div>
+      <div style="font-size:13px;color:#8b96a8">
+        {% if coupon_disc %}총 결제 <s style="color:#6b7788">{{ fmt(cart_total) }}원</s>
+        {% else %}총 결제{% endif %}
+        <b style="font-size:19px;color:#fff;margin-left:6px">{{ fmt(pay_total) }}원</b></div>
       <form method="post" action="/store/cart/checkout">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="btn btn-primary" {% if cart_total > balance %}disabled{% endif %}>
-          {% if cart_total > balance %}포인트 부족{% else %}전체 구매{% endif %}</button>
+        <button class="btn btn-primary" {% if pay_total > balance %}disabled{% endif %}>
+          {% if pay_total > balance %}포인트 부족{% else %}전체 구매{% endif %}</button>
       </form>
     </div>
   </div>
@@ -2428,6 +2454,39 @@ h2::after{
   main{padding-top:16px!important}
 }
 </style>
+
+<div id="pwaBar" style="display:none;position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));
+     transform:translateX(-50%);z-index:85;width:min(520px,calc(100% - 24px));padding:11px 13px;
+     border-radius:14px;align-items:center;gap:10px;background:rgba(10,15,22,.97);
+     border:1px solid rgba(58,214,165,.35);box-shadow:0 20px 44px rgba(0,0,0,.6);backdrop-filter:blur(14px)">
+  <div style="flex:1;font-size:12.5px;font-weight:800;color:#dbe6f3">홈 화면에 추가하고 더 빠르게 이용하기</div>
+  <button id="pwaInstall" class="btn btn-primary" style="height:36px;padding:0 14px;font-size:12.5px">설치</button>
+  <button id="pwaClose" class="btn btn-ghost" style="height:36px;padding:0 10px;font-size:12px">닫기</button>
+</div>
+<script id="pwa-js">
+(function(){
+  /* 서비스 워커 등록 */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('/static/sw.js').catch(function(){});
+    });
+  }
+  var deferred = null, bar = document.getElementById('pwaBar');
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault();
+    deferred = e;
+    if (bar) { bar.style.display = 'flex'; }
+  });
+  var ins = document.getElementById('pwaInstall');
+  if (ins) ins.addEventListener('click', function(){
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.finally(function(){ deferred = null; if (bar) bar.style.display = 'none'; });
+  });
+  var cl = document.getElementById('pwaClose');
+  if (cl) cl.addEventListener('click', function(){ if (bar) bar.style.display = 'none'; });
+})();
+</script>
 </body>
 </html>
 

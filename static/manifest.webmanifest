@@ -1,0 +1,16 @@
+{
+  "name": "APEX 로블쿠키",
+  "short_name": "APEX",
+  "description": "로블록스 쿠키 자동 판매 · 24시간 자동 배송",
+  "start_url": "/store",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05070c",
+  "theme_color": "#05070c",
+  "lang": "ko",
+  "icons": [
+    {"src": "/static/products/default.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/products/default.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/products/default.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

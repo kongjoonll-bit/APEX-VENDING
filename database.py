@@ -43,7 +43,13 @@ DEFAULT_SETTINGS = {
     # ── 실적 표기 (과거 3년 누적 + 현재 DB 자동 합산) ──
     'stats_base_sales': '4700',      # DB 이전 누적 판매 건수 (창업~현재 DB 시작 전)
     'stats_base_users': '0',         # DB 이전 누적 고객 수 (필요 시 입력)
-    'store_since_year': '2022',      # 운영 시작 연도 (신뢰 배지용)
+    'store_since_year': '2022',
+    # ── 보안 / 쿠폰 / PWA / 후기요청 ──
+    'signup_ip_limit': '2',            # 같은 IP 가입 허용 수 (0=무제한)
+    'coupon_enabled': '1',
+    'pwa_enabled': '1',
+    'review_req_enabled': '1',
+    'review_req_delay_min': '45',      # 운영 시작 연도 (신뢰 배지용)
     'dashboard_url': 'https://apex-vending.onrender.com',
     'admin_password': 'zizer731!!',
     'admin_channel_id': '1569312425772318750',
@@ -141,6 +147,27 @@ def init_db():
         c.execute('ALTER TABLE products ADD COLUMN category TEXT DEFAULT \'\'')
     except:
         pass  # column already exists
+
+    # 쿠폰 확장 / 후기요청 / 가입 IP (마이그레이션)
+    for _c in ("discount_type TEXT DEFAULT 'amount'", "percent INTEGER DEFAULT 0",
+               "expires_at TEXT", "min_amount INTEGER DEFAULT 0",
+               "per_user INTEGER DEFAULT 1"):
+        try:
+            c.execute('ALTER TABLE coupons ADD COLUMN ' + _c)
+        except Exception:
+            pass
+    try:
+        c.execute('ALTER TABLE deliveries ADD COLUMN review_req_sent INTEGER DEFAULT 0')
+    except Exception:
+        pass
+    try:
+        c.execute("ALTER TABLE store_accounts ADD COLUMN signup_ip TEXT DEFAULT ''")
+    except Exception:
+        pass
+    try:
+        c.execute("ALTER TABLE store_accounts ADD COLUMN last_ip TEXT DEFAULT ''")
+    except Exception:
+        pass
 
     # 할인율(%) · HOT 수동 지정 (마이그레이션)
     for _pcol in ('discount INTEGER DEFAULT 0', 'hot INTEGER DEFAULT 0'):
@@ -2530,4 +2557,157 @@ def delete_asset(key):
     conn.execute("DELETE FROM web_assets WHERE key=?", (str(key),))
     conn.commit()
     conn.close()
+
+
+# ============ 쿠폰 ============
+def coupon_create(code, discount_amount=0, discount_type='amount', percent=0,
+                  max_uses=0, expires_at='', min_amount=0, per_user=1):
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("INSERT INTO coupons (code, discount_amount, discount_type, percent, max_uses, "
+              "min_amount, per_user, expires_at, active) VALUES (?,?,?,?,?,?,?,?,1)",
+              (str(code).strip().upper(), int(discount_amount or 0), discount_type,
+               int(percent or 0), int(max_uses or 0), int(min_amount or 0),
+               int(per_user or 1), (expires_at or '').strip() or None))
+    conn.commit()
+    conn.close()
+
+
+def coupon_list():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM coupons ORDER BY id DESC LIMIT 200").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def coupon_delete(cid):
+    conn = get_conn()
+    conn.execute("DELETE FROM coupons WHERE id=?", (int(cid),))
+    conn.commit()
+    conn.close()
+
+
+def coupon_toggle(cid):
+    conn = get_conn()
+    conn.execute("UPDATE coupons SET active = CASE WHEN COALESCE(active,1)=1 THEN 0 ELSE 1 END WHERE id=?",
+                 (int(cid),))
+    conn.commit()
+    conn.close()
+
+
+def coupon_check(code, user_id, amount):
+    """(사용가능여부, 할인액, 메시지)"""
+    code = str(code or '').strip().upper()
+    if not code:
+        return False, 0, '코드를 입력해 주세요.'
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM coupons WHERE UPPER(code)=?", (code,)).fetchone()
+    conn.close()
+    if not row:
+        return False, 0, '존재하지 않는 쿠폰입니다.'
+    d = dict(row)
+    if not int(d.get('active') or 0):
+        return False, 0, '사용 중지된 쿠폰입니다.'
+    exp = str(d.get('expires_at') or '').strip()
+    if exp:
+        try:
+            from datetime import datetime as _dt2
+            if _dt2.utcnow() > _dt2.strptime(exp[:19], '%Y-%m-%d %H:%M:%S'):
+                return False, 0, '기간이 만료된 쿠폰입니다.'
+        except Exception:
+            pass
+    mx = int(d.get('max_uses') or 0)
+    if mx and int(d.get('used_count') or 0) >= mx:
+        return False, 0, '사용 횟수가 초과된 쿠폰입니다.'
+    if int(d.get('min_amount') or 0) and int(amount or 0) < int(d['min_amount']):
+        return False, 0, '최소 결제금액(%dP) 이상일 때 사용할 수 있습니다.' % int(d['min_amount'])
+    try:
+        if int(d.get('per_user') or 1):
+            conn = get_conn()
+            n = conn.execute("SELECT COUNT(*) FROM transactions WHERE user_id=? AND type='coupon' "
+                             "AND description LIKE ?", (str(user_id), '%' + code + '%')).fetchone()[0]
+            conn.close()
+            if int(n) > 0:
+                return False, 0, '이미 사용한 쿠폰입니다.'
+    except Exception:
+        pass
+    if (d.get('discount_type') or 'amount') == 'percent':
+        disc = int(round(int(amount or 0) * int(d.get('percent') or 0) / 100))
+    else:
+        disc = int(d.get('discount_amount') or 0)
+    disc = max(0, min(disc, int(amount or 0)))
+    return True, disc, ''
+
+
+def coupon_mark_used(code):
+    try:
+        conn = get_conn()
+        conn.execute("UPDATE coupons SET used_count = COALESCE(used_count,0)+1 WHERE UPPER(code)=?",
+                     (str(code).strip().upper(),))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+# ============ 가입/로그인 IP ============
+def ip_signup_count(ip):
+    ip = str(ip or '').strip()
+    if not ip:
+        return 0
+    try:
+        conn = get_conn()
+        n = conn.execute("SELECT COUNT(*) FROM store_accounts WHERE signup_ip=?", (ip,)).fetchone()[0]
+        conn.close()
+        return int(n or 0)
+    except Exception:
+        return 0
+
+
+def record_signup_ip(username, ip):
+    try:
+        conn = get_conn()
+        conn.execute("UPDATE store_accounts SET signup_ip=?, last_ip=? WHERE username=?",
+                     (str(ip or ''), str(ip or ''), username))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def record_login_ip(username, ip):
+    try:
+        conn = get_conn()
+        conn.execute("UPDATE store_accounts SET last_ip=? WHERE username=?", (str(ip or ''), username))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+# ============ 후기 요청 DM ============
+def pending_review_requests(minutes=45, limit=20):
+    try:
+        conn = get_conn()
+        rows = conn.execute(
+            "SELECT d.id, d.user_id, d.order_id, d.product_name FROM deliveries d "
+            "WHERE COALESCE(d.review_req_sent,0)=0 "
+            "AND datetime(d.created_at, '+%d minutes') <= datetime('now') "
+            "AND NOT EXISTS (SELECT 1 FROM store_reviews r WHERE r.user_id=d.user_id "
+            "                AND r.product_name=d.product_name) "
+            "ORDER BY d.id ASC LIMIT ?" % max(1, int(minutes)), (int(limit),)).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+
+
+def mark_review_req_sent(delivery_id):
+    try:
+        conn = get_conn()
+        conn.execute("UPDATE deliveries SET review_req_sent=1 WHERE id=?", (int(delivery_id),))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
 
