@@ -3143,15 +3143,50 @@ def api_get_stats():
 
 # ============ STARTUP ============
 def start_bot():
-    """Start the Discord bot"""
+    """Start the Discord bot (429/IP 차단 시 자동 백오프 후 재시도)"""
     token = os.environ.get('DISCORD_TOKEN', db.get_setting('discord_token', ''))
     if not token:
         logger.warning("Discord token not set. Bot will not start.")
         return
-    
-    # Start bot in thread
-    bot.run_bot(token)
-    logger.info("Bot thread started")
+
+    def _probe(wait_max=900):
+        """로그인 전 게이트웨이 확인 — 429면 붙잡지 않고 대기"""
+        try:
+            r = requests.get('https://discord.com/api/v10/gateway/bot',
+                             headers={'Authorization': f'Bot {token}'}, timeout=15)
+            if r.status_code == 401:
+                logger.error("[봇] 토큰이 유효하지 않습니다 (401). DISCORD_TOKEN 확인 필요")
+                return False, 0
+            if r.status_code == 429:
+                try:
+                    wait = float((r.json() or {}).get('retry_after', 60) or 60)
+                except Exception:
+                    wait = 60.0
+                wait = min(max(wait, 15.0), wait_max)
+                logger.warning(f"[봇] 로그인 전 429(레이트리밋/IP 차단) → {wait:.0f}초 후 재시도")
+                return False, wait
+            if r.status_code == 200:
+                return True, 0
+            logger.warning(f"[봇] 게이트웨이 확인 HTTP {r.status_code} → 60초 후 재시도")
+            return False, 60.0
+        except Exception as e:
+            logger.warning(f"[봇] 게이트웨이 확인 실패({e}) → 60초 후 재시도")
+            return False, 60.0
+
+    def _start_when_ready():
+        time.sleep(5)
+        for attempt in range(40):
+            ok, wait = _probe()
+            if ok:
+                try:
+                    bot.run_bot(token)
+                    logger.info(f"Bot thread started (시도 {attempt + 1})")
+                except Exception as e:
+                    logger.error(f"[봇] 시작 실패: {e}")
+                return
+            time.sleep(wait)
+
+    threading.Thread(target=_start_when_ready, daemon=True, name='bot-login').start()
 
 def start_ping_keeper():
     """Start 24h ping keeper"""

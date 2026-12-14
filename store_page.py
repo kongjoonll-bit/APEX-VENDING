@@ -70,7 +70,7 @@ def _product_img_url(pid):
             return '/pimg/%d?v=%s' % (int(pid), stamp or '1')
     except Exception:
         pass
-    return '/static/products/%d.png' % int(pid)
+    return '/pimg/%d' % int(pid)
 
 
 def _custom_fonts():
