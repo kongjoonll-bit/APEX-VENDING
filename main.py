@@ -101,6 +101,15 @@ db.init_db()
 
 # 대시보드 URL 자동 정규화: '/dashboard' 경로로 저장된 값을 루트 URL로 교정 (ping/웹훅 404 방지)
 _saved_dash_url = (db.get_setting('dashboard_url', '') or '').strip().rstrip('/')
+try:
+    if _saved_dash_url.endswith('/store'):
+        _saved_dash_url = _saved_dash_url[:-len('/store')]
+    if _saved_dash_url and 'apex-cookie.shop' not in _saved_dash_url:
+        logger.info(f"도메인 고정: {_saved_dash_url} → https://apex-cookie.shop")
+        _saved_dash_url = 'https://apex-cookie.shop'
+        db.set_setting('dashboard_url', _saved_dash_url)
+except Exception:
+    pass
 if _saved_dash_url.endswith('/dashboard'):
     db.set_setting('dashboard_url', _saved_dash_url[:-len('/dashboard')])
     logger.info(f"대시보드 URL 자동 정규화: /dashboard 제거 -> {db.get_setting('dashboard_url', '')}")
@@ -1104,6 +1113,13 @@ def login_required(f):
     def decorated(*args, **kwargs):
         if not session.get('admin_logged_in'):
             return redirect(url_for('login'))
+        try:
+            _need = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423').strip().lower()
+            if str(session.get('admin_user') or '').strip().lower() != _need:
+                session.clear()
+                return redirect(url_for('login'))
+        except Exception:
+            pass
         # 세션 영구 유지 설정 (로그아웃 전까지 로그인 유지)
         session.permanent = True
         return f(*args, **kwargs)
@@ -1164,8 +1180,10 @@ def login_2fa():
     if not real or code != real or exp < time.time():
         return _render_2fa('인증번호가 올바르지 않거나 만료되었습니다.')
     remember = bool(session.get('pre_admin_remember'))
+    pre_user = str(session.get('pre_admin_user') or '') or str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423')
     session.clear()
     session['admin_logged_in'] = True
+    session['admin_user'] = pre_user
     session.permanent = remember
     logger.info("[2FA] 관리자 2차 인증 성공")
     return redirect(url_for('dashboard'))
@@ -1178,10 +1196,12 @@ def login():
         if _sec.login_limiter.blocked(ip):
             return render_template('login.html', error='시도 횟수를 초과했습니다. 15분 후 다시 시도해주세요.')
 
+        username = (request.form.get('username', '') or '').strip()
         password = request.form.get('password', '')
         stored = db.get_setting('admin_password', '') or ''
+        need_user = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423').strip()
 
-        if _sec.verify_password(stored, password):
+        if username.lower() == need_user.lower() and _sec.verify_password(stored, password):
             _sec.login_limiter.reset(ip)
             remember = bool(request.form.get('remember'))
 
@@ -1203,6 +1223,7 @@ def login():
                     else:
                         session['pre_admin_login'] = True
                         session['pre_admin_remember'] = remember
+                        session['pre_admin_user'] = need_user
                         code = str(session.get('admin_2fa_code') or '')
                         exp = float(session.get('admin_2fa_exp') or 0)
                         if (not code) or exp < time.time():
@@ -1231,6 +1252,7 @@ def login():
 
             session.clear()                     # 세션 고정(fixation) 방지
             session['admin_logged_in'] = True
+            session['admin_user'] = need_user
             session.permanent = bool(remember)
             try:
                 app.config.setdefault('PERMANENT_SESSION_LIFETIME', _timedelta(days=30))
@@ -1245,7 +1267,7 @@ def login():
         _sec.login_limiter.hit(ip)
         left = _sec.login_limiter.remaining(ip)
         return render_template('login.html',
-                               error=f'비밀번호가 올바르지 않습니다. (남은 시도 {left}회)')
+                               error=f'아이디 또는 비밀번호가 올바르지 않습니다. (남은 시도 {left}회)')
     return render_template('login.html')
 
 

@@ -59,8 +59,9 @@ DEFAULT_SETTINGS = {
     'pwa_enabled': '1',
     'review_req_enabled': '1',
     'review_req_delay_min': '45',      # 운영 시작 연도 (신뢰 배지용)
-    'dashboard_url': 'https://apex-vending.onrender.com',
-    'admin_password': 'zizer731!!',
+    'admin_username': 'kongqn0423',
+    'dashboard_url': 'https://apex-cookie.shop',
+    'admin_password': 'pbkdf2$200000$20cab4136be5892323bbd3a685678005$5ae573851c8454d1d862edf8b9c7963f2385ea958f660169b0c05508d65119ea',
     'admin_channel_id': '1569312425772318750',
     'purchase_log_channel_id': '1537817248457170964',
     'deposit_log_channel_id': '1538129263792754809',

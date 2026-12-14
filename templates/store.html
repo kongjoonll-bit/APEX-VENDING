@@ -1081,16 +1081,12 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
   {% if is_admin %}
   <div class="box" style="margin-bottom:16px;border-color:rgba(240,199,94,.34)">
-    <h3 style="margin:0 0 8px;font-size:14.5px;font-weight:800">관리자 · 후기 일괄 등록</h3>
-    <p style="margin:0 0 9px;font-size:12px;color:var(--muted);line-height:1.7">
-      한 줄에 하나씩 입력하세요. 형식: <b style="color:#e6eef8">별점|닉네임|상품명|내용</b>
-      (상품명·별점 생략 시 <b style="color:#e6eef8">닉네임|내용</b>)
-    </p>
+    <h3 style="margin:0 0 8px;font-size:14.5px;font-weight:800">후기 일괄 등록</h3>
     <form method="post" action="/store/reviews/bulk" style="display:grid;gap:9px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <textarea name="lines" rows="5" placeholder="5|닉네임|상품명|후기 내용&#10;5|닉네임2|상품명|후기 내용2"
+      <textarea name="lines" rows="5" placeholder="별점|닉네임|상품명|내용"
                 style="resize:vertical;line-height:1.6;font-family:ui-monospace,Consolas,monospace;font-size:12.5px"></textarea>
-      <button class="btn btn-gold">일괄 등록 (관리자)</button>
+      <button class="btn btn-gold">등록</button>
     </form>
   </div>
   {% endif %}
@@ -1115,7 +1111,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <form method="post" action="/store/reviews/{{ r.id }}/delete" style="margin-top:8px"
             onsubmit="return confirm('이 후기를 삭제할까요?');">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="btn btn-ghost" style="width:100%;height:34px;font-size:12px;color:#ff9f9f">삭제 (관리자)</button>
+        <button class="btn btn-ghost" style="width:100%;height:34px;font-size:12px;color:#ff9f9f">삭제</button>
       </form>
       {% endif %}
     </div>

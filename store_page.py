@@ -311,6 +311,18 @@ def login_required(fn):
     return _w
 
 
+
+def _is_admin_session():
+    """관리자 패널과 동일 계정에서만 관리자 기능 노출"""
+    try:
+        if not session.get('admin_logged_in'):
+            return False
+        need = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423').strip().lower()
+        return str(session.get('admin_user') or '').strip().lower() == need
+    except Exception:
+        return False
+
+
 def _me():
     uid = _uid()
     if not uid:
@@ -880,7 +892,7 @@ def reviews_page():
         TEMPLATE, page='reviews', me=_me(), products=prods, cats=[], rate=0, reviews=rows,
         fmt=_fmt, csrf=_csrf(), base=_base_url(),
         err=request.args.get('err'), ok=request.args.get('ok'),
-        is_admin=bool(session.get('admin_logged_in')),
+        is_admin=_is_admin_session(),
         orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
@@ -1933,7 +1945,7 @@ def do_review():
 @BP.route('/reviews/<int:rid>/delete', methods=['POST'])
 def review_delete(rid):
     """관리자 후기 삭제"""
-    if not session.get('admin_logged_in'):
+    if not _is_admin_session():
         abort(403)
     if not _check_csrf():
         abort(400)
@@ -1950,8 +1962,8 @@ def review_delete(rid):
 
 @BP.route('/reviews/bulk', methods=['POST'])
 def reviews_bulk():
-    """관리자 일괄 등록 — 한 줄에 하나: '별점|닉네임|상품명|내용' (간단히 '닉네임|내용'도 가능)"""
-    if not session.get('admin_logged_in'):
+    """관리자 일괄 등록"""
+    if not _is_admin_session():
         abort(403)
     if not _check_csrf():
         abort(400)

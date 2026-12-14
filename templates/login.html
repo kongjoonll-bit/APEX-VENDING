@@ -152,7 +152,8 @@
         <div class="error">{{ error }}</div>
         {% endif %}
         <form method="POST">
-            <input type="password" name="password" placeholder="관리자 비밀번호" required autofocus>
+            <input type="text" name="username" placeholder="아이디" autocomplete="username" required autofocus>
+            <input type="password" name="password" placeholder="비밀번호" autocomplete="current-password" required>
             <button type="submit">LOGIN</button>
         </form>
         <div class="foot">PREMIUM DIGITAL KEY STORE · 24/7</div>
