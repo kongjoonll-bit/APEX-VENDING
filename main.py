@@ -471,10 +471,9 @@ def _admin_alert(text, mention='', webhook_event='alert', extra=None, dm=True):
 
 
 def _notify_restock_subscribers(product, added):
-    """재입고 알림 신청자에게 DM 발송"""
+    """재입고 알림 신청자에게만 DM (카드 이미지 + 실시간 재고 링크)"""
     try:
         pid = (product or {}).get('id')
-        rows = []
         conn = db.get_conn()
         try:
             rows = conn.execute("SELECT user_id FROM stock_requests WHERE product_id=? "
@@ -491,27 +490,63 @@ def _notify_restock_subscribers(product, added):
     except Exception as ex:
         logger.warning(f"[RESTOCK-DM] 조회 실패: {ex}")
         return
+    if not rows:
+        return
+
     name = str((product or {}).get('name') or '상품')
-    base = (db.get_setting('dashboard_url', '') or '').rstrip('/')
+    price = int((product or {}).get('price') or 0)
+    category = str((product or {}).get('category') or '')
+    base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
+    live_ch = str(db.get_setting('stock_channel_id', '') or '').strip()
+    try:
+        total = db.count_available_keys(pid)
+    except Exception:
+        total = 0
+
+    # 카드 이미지 (실패해도 임베드만 전송)
+    png = None
+    try:
+        import card_render as cards
+        if cards.available():
+            png = cards.render_card(cards.stock_spec(
+                'APEX VENDING', name, category, price, added, total,
+                description=(product or {}).get('description', '')))
+    except Exception as e:
+        logger.warning(f"[RESTOCK-DM] 카드 생성 실패: {e}")
+
+    embed = {
+        'title': '🍪 입고 알림',
+        'description': ('요청하신 상품이 입고되었습니다.\n'
+                        '지금 자판기에서 구매하실 수 있어요.'),
+        'color': 0x2ECC71,
+        'fields': [
+            {'name': '상품', 'value': name, 'inline': True},
+            {'name': '가격', 'value': f'{price:,}원', 'inline': True},
+            {'name': '실시간 재고',
+             'value': (f'<#{live_ch}>' if live_ch.isdigit() else '자판기에서 확인'),
+             'inline': False},
+        ],
+        'footer': {'text': 'APEX VENDING · RESTOCK'},
+    }
+
     cnt = 0
+    seen = set()
     for r in rows:
-        uid = str(r[0] if not isinstance(r, dict) else r.get('user_id') or '').strip()
-        if not uid.isdigit():
+        uid = str((r['user_id'] if not isinstance(r, dict) else r.get('user_id')) or '').strip()
+        if not uid.isdigit() or uid in seen:
             continue
+        seen.add(uid)
         try:
-            send_dm_with_file(uid, None, content=(
-                "재입고 알림\n**%s** 이(가) 다시 입고되었습니다!\n%s"
-                % (name, (base + '/store') if base else '스토어에서 확인해 주세요.')))
+            if png:
+                send_dm_with_file(uid, png, embed_dict=embed, filename='restock.png')
+            else:
+                send_dm_with_file(uid, None, content='🍪 입고 알림\n%s (%s원) 재입고!' % (name, f'{price:,}'))
             cnt += 1
+            time.sleep(0.6)
         except Exception:
             pass
     if cnt:
-        logger.info(f"[RESTOCK-DM] {name} 알림 발송 {cnt}명")
-
-
-# ============ 저재고 경고 / 일일 리포트 ============
-
-
+        logger.info(f"[RESTOCK-DM] {name} 재입고 DM {cnt}명 발송")
 
 
 def _notify_admin_restock(product, added, total_stock=None):
@@ -1439,7 +1474,6 @@ def api_add_keys(pid):
     notice_ok = _fire_stock_notice(product, count) if product else False
     try:
         if product and count:
-            _notify_admin_restock(product, count)
             _notify_restock_subscribers(product, count)
     except Exception as _e:
         logger.warning(f"[RESTOCK] 알림 실패: {_e}")
@@ -1483,7 +1517,6 @@ def api_add_key_files(pid):
     # 관리자 입고 알림 (DM/채널/웹훅)
     try:
         if count:
-            _notify_admin_restock(product, count)
             _notify_restock_subscribers(product, count)
     except Exception as _e:
         logger.warning(f"[RESTOCK] 알림 실패: {_e}")
@@ -1701,8 +1734,8 @@ def api_restock_test():
     """입고 알림 테스트 (DM/채널/웹훅 중 설정된 곳으로 발송)"""
     try:
         prod = (db.get_products() or [{}])[0]
-        _notify_admin_restock(prod, 1)
-        return jsonify({'success': True, 'message': '입고 알림 테스트를 발송했습니다. (DM/채널/웹훅 로그 확인)'})
+        _fire_stock_notice(prod, 1)
+        return jsonify({'success': True, 'message': '입고 채널로 테스트 카드를 예약했습니다.'})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
