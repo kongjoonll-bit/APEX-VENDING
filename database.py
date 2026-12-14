@@ -45,11 +45,8 @@ DEFAULT_SETTINGS = {
     'stats_base_users': '0',         # DB 이전 누적 고객 수 (필요 시 입력)
     'store_since_year': '2022',
     # ── 보안 / 쿠폰 / PWA / 후기요청 ──
-    'low_stock_alert': '1',
-    'low_stock_threshold': '3',
     'daily_report_enabled': '0',
     'daily_report_hour': '22',
-    'discount_auto_broadcast': '0',
     'admin_stock_alert': '1',
     'admin_alert_dm_ids': '',
     'admin_stock_alert_channel': '',
@@ -88,6 +85,7 @@ DEFAULT_SETTINGS = {
     'partner_category_id': '1564950954447736922',  # 파트너 전용 카테고리 (숨김 대상)
     'partner_panel_channel_id': '',          # 파트너 패널 채널 (숨김 예외)
     'stock_request_channel_id': '',          # 재고요청 채널
+    'stock_notice_public': '0',          # 입고 전체 공지 (0=신청자에게만)
     'stock_notice_mention_role': 'true',     # 입고알림에 재고핑 역할 멘션
     'review_reward_points': '50',             # 후기 작성 보상 포인트 (0=지급 안 함)
     'review_reward_daily_limit': '2',        # 1인당 하루 후기 보상 횟수 (0=무제한)

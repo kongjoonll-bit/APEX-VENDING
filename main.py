@@ -495,76 +495,8 @@ def _notify_restock_subscribers(product, added):
 
 
 # ============ 저재고 경고 / 일일 리포트 ============
-def _low_stock_loop():
-    """재고가 임계치 이하로 떨어지면 관리자 알림 (12시간 쿨다운)"""
-    time.sleep(90)
-    while True:
-        try:
-            if str(db.get_setting('low_stock_alert', '1') or '1').lower() not in ('0', 'false', 'off', 'no'):
-                try:
-                    th = int(str(db.get_setting('low_stock_threshold', '3') or '3'))
-                except Exception:
-                    th = 3
-                for p in (db.get_products() or []):
-                    try:
-                        pid = p.get('id')
-                        stock = db.count_available_keys(pid)
-                        if stock > th:
-                            continue
-                        key = 'low_stock_notified_%s' % pid
-                        last = str(db.get_setting(key, '') or '')
-                        now = datetime.now()
-                        if last:
-                            try:
-                                if (now - datetime.fromisoformat(last)).total_seconds() < 43200:
-                                    continue
-                            except Exception:
-                                pass
-                        _admin_alert("저재고 경고\n상품: %s\n남은 재고: %s개 (기준 %s개)"
-                                     % (p.get('name'), stock, th),
-                                     webhook_event='low_stock',
-                                     extra={'product': p.get('name'), 'stock': stock})
-                        db.set_setting(key, now.isoformat(timespec='seconds'))
-                    except Exception as e:
-                        logger.warning(f"[LOWSTOCK] {e}")
-        except Exception as e:
-            logger.warning(f"[LOWSTOCK] loop: {e}")
-        time.sleep(900)
 
 
-def _broadcast_all(title, msg, to_sms=False):
-    """전체 유저 DM (+선택: 문자 웹훅)"""
-    sent = failed = 0
-    rows = []
-    try:
-        conn = db.get_conn()
-        rows = [dict(r) for r in conn.execute(
-            "SELECT discord_id FROM store_accounts WHERE COALESCE(banned,0)=0").fetchall()]
-        conn.close()
-    except Exception as e:
-        logger.warning(f"[BROADCAST] 조회: {e}")
-    seen = set()
-    for r in rows:
-        uid = str(r.get('discord_id') or '').strip()
-        if not uid.isdigit() or uid in seen or len(seen) >= 500:
-            continue
-        seen.add(uid)
-        try:
-            send_dm_with_file(uid, None, content="[%s]\n%s" % (title, msg))
-            sent += 1
-            time.sleep(0.4)
-        except Exception:
-            failed += 1
-    if to_sms:
-        try:
-            hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
-            if hook.startswith('http'):
-                requests.post(hook, json={'event': 'broadcast', 'title': title,
-                                          'message': msg, 'text': "[%s] %s" % (title, msg)}, timeout=8)
-        except Exception as e:
-            logger.warning(f"[BROADCAST] sms: {e}")
-    logger.info(f"[BROADCAST] {title} → {sent}명 (실패 {failed})")
-    return sent, failed
 
 
 def _notify_admin_restock(product, added, total_stock=None):
@@ -578,7 +510,14 @@ def _notify_admin_restock(product, added, total_stock=None):
     name = str((product or {}).get('name') or '상품')
     try:
         pid = (product or {}).get('id')
-        stock = int(total_stock if total_stock is not None else db.count_available_keys(pid))
+        if total_stock is not None:
+            stock = int(total_stock)
+        else:
+            _c = db.get_conn()
+            stock = _c.execute("SELECT COUNT(*) FROM keys WHERE product_id=? AND used=0 "
+                               "AND IFNULL(invalid,0)=0", (pid,)).fetchone()[0]
+            _c.close()
+            stock = int(stock or 0)
     except Exception:
         stock = 0
     text = ("입고 알림\n상품: %s\n추가: %s개\n현재 재고: %s개"
@@ -1451,11 +1390,6 @@ def api_update_product(pid):
             text = "할인 적용\n상품: %s\n할인율: %s%%" % (pname, disc)
             _admin_alert(text, webhook_event='discount',
                          extra={'product': pname, 'discount': disc})
-            if str(db.get_setting('discount_auto_broadcast', '0') or '0').lower() in ('1', 'true', 'on'):
-                threading.Thread(target=_broadcast_all,
-                                 args=("[할인] %s %s%% 할인" % (pname, disc),
-                                       "지금 %s 이(가) %s%% 할인 중입니다! 스토어에서 확인하세요." % (pname, disc),
-                                       False), daemon=True).start()
     except Exception as _e:
         logger.warning(f"[DISCOUNT] 알림 실패: {_e}")
     return jsonify({'success': True})
@@ -1481,7 +1415,13 @@ def api_add_keys(pid):
     count = len(key_list)
 
     product = db.get_product(pid)
-    notice_ok = _fire_stock_notice(product, count) if product else False
+    notice_ok = False
+    try:
+        if product and count:
+            _notify_admin_restock(product, count)
+            _notify_restock_subscribers(product, count)
+    except Exception as _e:
+        logger.warning(f"[RESTOCK] 알림 실패: {_e}")
     if product and bot.is_ready():
         try:
             asyncio.run_coroutine_threadsafe(bot.refresh_vending_machines(), _bot_loop())
@@ -1528,7 +1468,7 @@ def api_add_key_files(pid):
         logger.warning(f"[RESTOCK] 알림 실패: {_e}")
 
     # 입고 채널 공지 → 실패 시 대기열로 자동 재시도
-    notice_ok = _fire_stock_notice(product, count)
+    notice_ok = False
 
     # 자판기 새로고침 + 즉시 쿠키 검사 (봇이 실행 중일 때만)
     if bot.is_ready():
@@ -1788,60 +1728,10 @@ def _daily_report_loop():
 
 
 try:
-    threading.Thread(target=_low_stock_loop, daemon=True).start()
     threading.Thread(target=_daily_report_loop, daemon=True).start()
-    logger.info("[ALERT] 저재고·일일리포트 루프 시작")
+    logger.info("[ALERT] 일일리포트 루프 시작")
 except Exception as _e:
     logger.warning(f"[ALERT] 루프 시작 실패: {_e}")
-
-
-@app.route('/api/broadcast', methods=['POST'])
-@login_required
-def api_broadcast():
-    """전체 유저 공지: DM + 문자(웹훅) 동시 발송"""
-    data = request.get_json(silent=True) or {}
-    msg = str(data.get('message') or '').strip()
-    if not msg:
-        return jsonify({'success': False, 'error': '내용을 입력해 주세요.'}), 400
-    title = str(data.get('title') or '공지').strip()[:60]
-    to_dm = bool(data.get('dm', True))
-    to_sms = bool(data.get('sms', True))
-    sent = failed = 0
-    if to_dm:
-        rows = []
-        try:
-            conn = db.get_conn()
-            rows = [dict(r) for r in conn.execute(
-                "SELECT discord_id FROM store_accounts WHERE COALESCE(banned,0)=0").fetchall()]
-            conn.close()
-        except Exception as e:
-            logger.warning(f"[BROADCAST] 유저 조회: {e}")
-        seen = set()
-        for r in rows:
-            uid = str(r.get('discord_id') or '').strip()
-            if not uid.isdigit() or uid in seen:
-                continue
-            seen.add(uid)
-            if len(seen) > 500:
-                break
-            try:
-                send_dm_with_file(uid, None, content="[%s]\n%s" % (title, msg))
-                sent += 1
-                time.sleep(0.4)
-            except Exception:
-                failed += 1
-    sms_ok = False
-    if to_sms:
-        try:
-            hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
-            if hook.startswith('http'):
-                requests.post(hook, json={'event': 'broadcast', 'title': title,
-                                          'message': msg, 'text': "[%s] %s" % (title, msg)}, timeout=8)
-                sms_ok = True
-        except Exception as e:
-            logger.warning(f"[BROADCAST] sms: {e}")
-    return jsonify({'success': True, 'sent': sent, 'failed': failed, 'sms': sms_ok,
-                    'message': 'DM %s명 발송' % sent + (' · 문자 웹훅 전송' if sms_ok else '')})
 
 
 @app.route('/api/coupons/analytics', methods=['GET'])
@@ -3306,3 +3196,90 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT') or _default_port)
     logger.info(f"[START] Flask listening on 0.0.0.0:{port}")
     app.run(host='0.0.0.0', port=port, debug=False, threaded=True)
+
+
+# ============ 앱 아이콘 (PWA / 파비콘) ============
+_ICON_CACHE = {}
+
+
+@app.route('/app-icon.png')
+def serve_app_icon():
+    """앱 아이콘 (관리자 업로드 → DB 저장, 없으면 기본 이미지)"""
+    try:
+        asset = db.get_asset('pwa_icon')
+        if asset and asset.get('data'):
+            raw = asset['data']
+            try:
+                size = int(request.args.get('s') or 0)
+            except Exception:
+                size = 0
+            if size <= 0:
+                size = 192
+            if size in (192, 512):
+                key = (asset.get('updated_at') or '', size)
+                cached = _ICON_CACHE.get(key)
+                if cached:
+                    raw = cached
+                else:
+                    try:
+                        from PIL import Image as _Img
+                        img = _Img.open(io.BytesIO(raw)).convert('RGBA')
+                        w, h = img.size
+                        side = min(w, h)
+                        img = img.crop(((w - side) // 2, (h - side) // 2,
+                                        (w + side) // 2, (h + side) // 2)).resize((size, size), _Img.LANCZOS)
+                        buf = io.BytesIO()
+                        img.save(buf, format='PNG')
+                        raw = buf.getvalue()
+                        _ICON_CACHE.clear()
+                        _ICON_CACHE[key] = raw
+                    except Exception:
+                        pass
+            resp = send_file(io.BytesIO(raw), mimetype='image/png', max_age=3600)
+            resp.headers['Cache-Control'] = 'public, max-age=3600'
+            return resp
+    except Exception:
+        pass
+    try:
+        return send_file(os.path.join(app.static_folder, 'products', 'default.png'),
+                         mimetype='image/png', max_age=3600)
+    except Exception:
+        return jsonify({'success': False}), 404
+
+
+@app.route('/api/pwa-icon', methods=['POST'])
+@login_required
+def api_pwa_icon_upload():
+    """앱 아이콘 업로드 (png/jpg/webp · 최대 6MB)"""
+    f = request.files.get('image')
+    if not f or not f.filename:
+        return jsonify({'success': False, 'error': '이미지 파일을 선택해 주세요.'}), 400
+    data = f.read(6 * 1024 * 1024 + 1)
+    if len(data) > 6 * 1024 * 1024:
+        return jsonify({'success': False, 'error': '6MB 이하 이미지만 업로드할 수 있습니다.'}), 400
+    head = data[:12]
+    if head[:4] == b'\x89PNG':
+        mime = 'image/png'
+    elif head[:2] == b'\xff\xd8':
+        mime = 'image/jpeg'
+    elif head[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        mime = 'image/webp'
+    else:
+        return jsonify({'success': False, 'error': 'jpg/png/webp 파일만 지원합니다.'}), 400
+    try:
+        db.set_asset('pwa_icon', data, mime)
+        _ICON_CACHE.clear()
+        return jsonify({'success': True, 'mime': mime, 'size': len(data)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/pwa-icon', methods=['DELETE'])
+@login_required
+def api_pwa_icon_reset():
+    try:
+        db.delete_asset('pwa_icon')
+        _ICON_CACHE.clear()
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500

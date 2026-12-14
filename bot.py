@@ -2014,6 +2014,14 @@ class VendingBot(commands.Bot):
     
     async def send_stock_notice(self, product, key_count, extra_note=''):
         """재고(키) 입고 시 입고 채널에 카드 이미지 + 임베드 전송"""
+        # 전체 공지 비활성 (재입고 알림 신청자에게만 DM)
+        try:
+            _pub = str(db.get_setting('stock_notice_public', '0') or '0').strip().lower()
+            if _pub not in ('1', 'true', 'on', 'yes'):
+                logger.info("[입고알림] 전체 공지 꺼짐 → 신청자 DM만 발송")
+                return
+        except Exception:
+            return
         stock_channel_id = (db.get_setting('stock_channel_id', '') or '').strip()   # 실시간 재고(링크용)
         notice_channel_id = (db.get_setting('stock_notice_channel_id', '') or stock_channel_id).strip()
         if self._is_rate_limited():

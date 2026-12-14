@@ -2941,41 +2941,8 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
 
 
             <div class="card">
-                <h3><i class="fas fa-bullhorn"></i> 전체 공지 / 문자 발송</h3>
-                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
-                    모든 유저에게 <b>디스코드 DM</b>과 <b>문자(웹훅)</b>로 동시에 공지할 수 있습니다.
-                </p>
-                <div class="form-group">
-                    <label>제목</label>
-                    <input id="bcTitle" placeholder="예: 연말 할인 이벤트" value="공지">
-                </div>
-                <div class="form-group">
-                    <label>내용</label>
-                    <textarea id="bcMsg" rows="4" placeholder="예: 오늘 밤 12시까지 전 상품 15% 할인!"></textarea>
-                </div>
-                <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-                    <input type="checkbox" id="bcDm" checked> <span>디스코드 DM 발송</span>
-                </label>
-                <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
-                    <input type="checkbox" id="bcSms" checked> <span>문자(웹훅) 발송</span>
-                </label>
-                <button class="btn btn-primary" onclick="sendBroadcast(this)"><i class="fas fa-paper-plane"></i> 전체 발송</button>
-                <div id="bcMsgBox" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
-            </div>
-
-
-            <div class="card">
                 <h3><i class="fas fa-triangle-exclamation"></i> 저재고 · 일일 리포트</h3>
-                <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin-bottom:10px">
-                    <input type="checkbox" id="lsOn" style="width:18px;height:18px"
-                           {% if settings.get('low_stock_alert', '1') != '0' %}checked{% endif %}>
-                    <span>저재고 경고 사용</span>
-                </label>
-                <div class="form-group">
-                    <label>경고 기준 재고 (개 이하)</label>
-                    <input id="lsTh" type="number" min="0" max="999"
-                           value="{{ settings.get('low_stock_threshold', '3') }}">
-                </div>
+                
                 <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin:10px 0">
                     <input type="checkbox" id="drOn" style="width:18px;height:18px"
                            {% if settings.get('daily_report_enabled', '0') in ('1','true','on') %}checked{% endif %}>
@@ -2986,13 +2953,25 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                     <input id="drHour" type="number" min="0" max="23"
                            value="{{ settings.get('daily_report_hour', '22') }}">
                 </div>
-                <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin:10px 0">
-                    <input type="checkbox" id="dabOn" style="width:18px;height:18px"
-                           {% if settings.get('discount_auto_broadcast', '0') in ('1','true','on') %}checked{% endif %}>
-                    <span>할인 설정 시 전체 공지 자동 발송</span>
-                </label>
+                
                 <button class="btn btn-primary" onclick="saveAlerts(this)"><i class="fas fa-save"></i> 저장</button>
                 <div id="alMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
+
+            <div class="card">
+                <h3><i class="fas fa-mobile-screen"></i> 앱 아이콘</h3>
+                <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+                    <img id="iconPrev" src="/app-icon.png" alt="앱 아이콘"
+                         style="width:76px;height:76px;border-radius:18px;object-fit:cover;border:1px solid rgba(148,163,184,.25)">
+                    <div style="font-size:12px;opacity:.7;line-height:1.6">
+                        홈 화면 아이콘 · 파비콘에 사용됩니다.<br>정사각형 PNG 권장 (512×512)
+                    </div>
+                </div>
+                <input type="file" id="iconFile" accept="image/png,image/jpeg,image/webp"
+                       onchange="uploadAppIcon(this)" style="font-size:12.5px">
+                <button class="btn btn-secondary" style="margin-top:8px" onclick="resetAppIcon()">기본값</button>
+                <div id="iconMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
 
 <style id="settings-split-css">
@@ -3382,41 +3361,42 @@ async function testRestock(btn){
 </script>
 
 <script id="broadcast-js">
-async function sendBroadcast(btn){
-  var box = document.getElementById('bcMsgBox');
-  var msg = document.getElementById('bcMsg').value.trim();
-  if(!msg){ box.textContent = '내용을 입력해 주세요.'; return; }
-  if(!confirm('모든 유저에게 발송할까요? DM은 되돌릴 수 없습니다.')) return;
-  var old = btn.textContent; btn.disabled = true; btn.textContent = '발송 중...';
-  try {
-    var r = await fetch('/api/broadcast', {method:'POST', headers:{'Content-Type':'application/json'},
-      credentials:'same-origin', body: JSON.stringify({
-        title: document.getElementById('bcTitle').value.trim() || '공지',
-        message: msg,
-        dm: document.getElementById('bcDm').checked,
-        sms: document.getElementById('bcSms').checked
-      })});
-    var j = await r.json();
-    box.textContent = j.success ? ('발송 완료 — ' + (j.message || '')) : ('실패: ' + (j.error || r.status));
-  } catch(e) { box.textContent = '요청 실패: ' + e; }
-  btn.disabled = false; btn.textContent = old;
-}
 async function saveAlerts(btn){
   var box = document.getElementById('alMsg');
   var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
   try {
     var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
       credentials:'same-origin', body: JSON.stringify({
-        low_stock_alert: document.getElementById('lsOn').checked ? '1' : '0',
-        low_stock_threshold: document.getElementById('lsTh').value,
         daily_report_enabled: document.getElementById('drOn').checked ? '1' : '0',
-        daily_report_hour: document.getElementById('drHour').value,
-        discount_auto_broadcast: document.getElementById('dabOn').checked ? '1' : '0'
+        daily_report_hour: document.getElementById('drHour').value
       })});
     var j = await r.json();
     box.textContent = j.success ? '저장 완료' : ('실패: ' + (j.error || r.status));
   } catch(e) { box.textContent = '요청 실패: ' + e; }
   btn.disabled = false; btn.textContent = old;
+}
+async function uploadAppIcon(inp){
+  var f = inp.files && inp.files[0];
+  if(!f) return;
+  var box = document.getElementById('iconMsg');
+  box.textContent = '업로드 중...';
+  var fd = new FormData(); fd.append('image', f);
+  try {
+    var r = await fetch('/api/pwa-icon', {method:'POST', credentials:'same-origin', body: fd});
+    var j = await r.json();
+    if(j.success){ box.textContent = '저장 완료'; document.getElementById('iconPrev').src = '/app-icon.png?t=' + Date.now(); }
+    else { box.textContent = '실패: ' + (j.error || r.status); }
+  } catch(e){ box.textContent = '요청 실패: ' + e; }
+}
+async function resetAppIcon(){
+  if(!confirm('앱 아이콘을 기본값으로 되돌릴까요?')) return;
+  var box = document.getElementById('iconMsg');
+  try {
+    var r = await fetch('/api/pwa-icon', {method:'DELETE', credentials:'same-origin'});
+    var j = await r.json();
+    box.textContent = j.success ? '초기화 완료' : '실패';
+    document.getElementById('iconPrev').src = '/app-icon.png?t=' + Date.now();
+  } catch(e){ box.textContent = '요청 실패: ' + e; }
 }
 </script>
 </body>
