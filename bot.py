@@ -2043,14 +2043,14 @@ class VendingBot(commands.Bot):
                 return
 
             # 표시용 재고: 쿠키 검사 전(미검사) 파일도 포함한 실제 보유 수
-        try:
-            _c = db.get_conn()
-            total_stock = _c.execute("SELECT COUNT(*) FROM keys WHERE product_id=? AND used=0 "
-                                     "AND IFNULL(invalid,0)=0", (product['id'],)).fetchone()[0]
-            _c.close()
-            total_stock = int(total_stock or 0)
-        except Exception:
-            total_stock = db.count_sellable_keys(product['id'])
+            try:
+                _c = db.get_conn()
+                total_stock = _c.execute("SELECT COUNT(*) FROM keys WHERE product_id=? AND used=0 "
+                                         "AND IFNULL(invalid,0)=0", (product['id'],)).fetchone()[0]
+                _c.close()
+                total_stock = int(total_stock or 0)
+            except Exception:
+                total_stock = db.count_sellable_keys(product['id'])
 
             # 채널 안내 문구 (실시간재고 / 재고요청)
             live_ref = f"<#{stock_channel_id}>"
