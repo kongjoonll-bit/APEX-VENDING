@@ -1415,7 +1415,7 @@ def api_add_keys(pid):
     count = len(key_list)
 
     product = db.get_product(pid)
-    notice_ok = False
+    notice_ok = _fire_stock_notice(product, count) if product else False
     try:
         if product and count:
             _notify_admin_restock(product, count)
