@@ -2902,6 +2902,43 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
               </div>
             </div>
 
+
+            <div class="card">
+                <h3><i class="fas fa-bell"></i> 입고 알림 (관리자)</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    재고가 <b>입고될 때</b> 관리자에게 알려줍니다. DM · 디스코드 채널 · 외부 웹훅(문자/Tasker) 중 설정한 곳으로 발송됩니다.
+                </p>
+                <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin-bottom:12px">
+                    <input type="checkbox" id="rsOn" style="width:18px;height:18px"
+                           {% if settings.get('admin_stock_alert', '1') != '0' %}checked{% endif %}>
+                    <span>입고 알림 사용</span>
+                </label>
+                <div class="form-group">
+                    <label>알림 받을 디스코드 ID (쉼표 구분 · 비우면 관리자 전원)</label>
+                    <input id="rsDm" placeholder="예: 123456789012345678, 987654321098765432"
+                           value="{{ settings.get('admin_alert_dm_ids', '') }}">
+                </div>
+                <div class="form-group">
+                    <label>알림 채널 ID (비우면 재고 채널 사용)</label>
+                    <input id="rsChannel" placeholder="예: 1537817166819106827"
+                           value="{{ settings.get('admin_stock_alert_channel', '') }}">
+                </div>
+                <div class="form-group">
+                    <label>문자/웹훅 URL (선택)</label>
+                    <input id="rsHook" placeholder="https://… (Tasker·Zapier·SMS 게이트웨이)"
+                           value="{{ settings.get('admin_stock_alert_webhook', '') }}">
+                    <small style="display:block;margin-top:6px;opacity:.6;font-size:11.5px">
+                        입고 시 JSON <code>{event:'restock', product, added, stock, time}</code> 을 POST합니다.
+                        Tasker에서 이 웹훅을 받아 문자로 보내면 <b>휴대폰 문자 알림</b>이 됩니다.
+                    </small>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-primary" onclick="saveRestock(this)"><i class="fas fa-save"></i> 저장</button>
+                    <button class="btn btn-secondary" onclick="testRestock(this)"><i class="fas fa-paper-plane"></i> 테스트 발송</button>
+                </div>
+                <div id="rsMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
 <style id="settings-split-css">
   .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
     border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
@@ -3257,6 +3294,35 @@ async function unbanUser(uid){
   if (document.readyState !== 'loading') run();
   else document.addEventListener('DOMContentLoaded', run);
 })();
+</script>
+
+<script id="restock-js">
+async function saveRestock(btn){
+  var box = document.getElementById('rsMsg');
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+  try {
+    var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({
+        admin_stock_alert: document.getElementById('rsOn').checked ? '1' : '0',
+        admin_alert_dm_ids: document.getElementById('rsDm').value.trim(),
+        admin_stock_alert_channel: document.getElementById('rsChannel').value.trim(),
+        admin_stock_alert_webhook: document.getElementById('rsHook').value.trim()
+      })});
+    var j = await r.json();
+    box.textContent = j.success ? '저장 완료 — 이제 입고 시 알림이 발송됩니다.' : ('실패: ' + (j.error || r.status));
+  } catch(e) { box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+async function testRestock(btn){
+  var box = document.getElementById('rsMsg');
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '발송 중...';
+  try {
+    var r = await fetch('/api/notify/restock-test', {method:'POST', credentials:'same-origin'});
+    var j = await r.json();
+    box.textContent = j.success ? (j.message || '테스트 발송 완료') : ('실패: ' + (j.error || r.status));
+  } catch(e) { box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
 </script>
 </body>
 </html>

@@ -45,6 +45,10 @@ DEFAULT_SETTINGS = {
     'stats_base_users': '0',         # DB 이전 누적 고객 수 (필요 시 입력)
     'store_since_year': '2022',
     # ── 보안 / 쿠폰 / PWA / 후기요청 ──
+    'admin_stock_alert': '1',
+    'admin_alert_dm_ids': '',
+    'admin_stock_alert_channel': '',
+    'admin_stock_alert_webhook': '',
     'signup_ip_limit': '2',            # 같은 IP 가입 허용 수 (0=무제한)
     'coupon_enabled': '1',
     'pwa_enabled': '1',

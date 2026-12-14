@@ -399,6 +399,69 @@ def ping_keeper():
         time.sleep(sleep_for)  # 정상 5분 / 연속 실패 시 30분
 
 # ============ SAFE DISCORD SENDERS (로그 전송 실패 시 반드시 기록) ============
+def _notify_admin_restock(product, added, total_stock=None):
+    """입고 알림 → 관리자 DM + 지정 채널 + 외부 웹훅(문자/Tasker 등)"""
+    try:
+        on = str(db.get_setting('admin_stock_alert', '1') or '1').strip().lower()
+        if on in ('0', 'false', 'off', 'no'):
+            return
+    except Exception:
+        pass
+    name = str((product or {}).get('name') or '상품')
+    try:
+        pid = (product or {}).get('id')
+        stock = int(total_stock if total_stock is not None else db.count_available_keys(pid))
+    except Exception:
+        stock = 0
+    text = ("입고 알림\n상품: %s\n추가: %s개\n현재 재고: %s개"
+            % (name, added, stock))
+
+    # 1) 관리자 DM
+    raw_ids = str(db.get_setting('admin_alert_dm_ids', '') or '')
+    ids = [x for x in raw_ids.replace(',', ' ').split() if x.strip().isdigit()]
+    if not ids:
+        try:
+            ids = [str(a.get('user_id') if isinstance(a, dict) else a[0])
+                   for a in (db.get_admins() or [])]
+            ids = [x for x in ids if str(x).isdigit()]
+        except Exception:
+            ids = []
+    for uid in ids[:5]:
+        try:
+            send_dm_with_file(uid, None, content=text)
+        except Exception as e:
+            logger.warning(f"[RESTOCK] DM 실패 {uid}: {e}")
+
+    # 2) 지정 채널(또는 재고 채널)
+    try:
+        cid = (str(db.get_setting('admin_stock_alert_channel', '') or '').strip()
+               or str(db.get_setting('stock_channel_id', '') or '').strip())
+    except Exception:
+        cid = ''
+    if cid.isdigit():
+        try:
+            token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
+            if token:
+                requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                              headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
+                              json={'content': text}, timeout=10)
+        except Exception as e:
+            logger.warning(f"[RESTOCK] 채널 실패: {e}")
+
+    # 3) 외부 웹훅 (문자/SMS 게이트웨이 · Tasker · Zapier 등)
+    try:
+        hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
+        if hook.startswith('http'):
+            requests.post(hook, json={'event': 'restock', 'product': name,
+                                      'added': int(added or 0), 'stock': stock,
+                                      'time': datetime.now().isoformat(timespec='seconds')},
+                          timeout=8)
+    except Exception as e:
+        logger.warning(f"[RESTOCK] 웹훅 실패: {e}")
+
+
+
+
 def send_to_discord_channel(setting_key, embed=None, content=None):
     """설정된 채널로 메시지 전송 (봇 이벤트 루프에서 안전 실행 + 모든 실패 원인 로깅)
     
@@ -1259,6 +1322,13 @@ def api_add_key_files(pid):
 
     count = db.add_key_files(pid, entries)
 
+    # 관리자 입고 알림 (DM/채널/웹훅)
+    try:
+        if count:
+            _notify_admin_restock(product, count)
+    except Exception as _e:
+        logger.warning(f"[RESTOCK] 알림 실패: {_e}")
+
     # 입고 채널 공지 → 실패 시 대기열로 자동 재시도
     notice_ok = _fire_stock_notice(product, count)
 
@@ -1462,6 +1532,18 @@ def api_stock_board_refresh():
     try:
         db.set_setting('stock_board_refresh_req', '1')
         return jsonify({'success': True, 'message': '재고 보드 갱신을 요청했습니다. 20초 내에 채널에 반영됩니다.'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/notify/restock-test', methods=['POST'])
+@login_required
+def api_restock_test():
+    """입고 알림 테스트 (DM/채널/웹훅 중 설정된 곳으로 발송)"""
+    try:
+        prod = (db.get_products() or [{}])[0]
+        _notify_admin_restock(prod, 1)
+        return jsonify({'success': True, 'message': '입고 알림 테스트를 발송했습니다. (DM/채널/웹훅 로그 확인)'})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
