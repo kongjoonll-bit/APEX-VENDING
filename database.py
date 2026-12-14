@@ -45,6 +45,11 @@ DEFAULT_SETTINGS = {
     'stats_base_users': '0',         # DB 이전 누적 고객 수 (필요 시 입력)
     'store_since_year': '2022',
     # ── 보안 / 쿠폰 / PWA / 후기요청 ──
+    'low_stock_alert': '1',
+    'low_stock_threshold': '3',
+    'daily_report_enabled': '0',
+    'daily_report_hour': '22',
+    'discount_auto_broadcast': '0',
     'admin_stock_alert': '1',
     'admin_alert_dm_ids': '',
     'admin_stock_alert_channel': '',

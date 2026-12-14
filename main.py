@@ -399,6 +399,165 @@ def ping_keeper():
         time.sleep(sleep_for)  # 정상 5분 / 연속 실패 시 30분
 
 # ============ SAFE DISCORD SENDERS (로그 전송 실패 시 반드시 기록) ============
+def _admin_alert(text, mention='', webhook_event='alert', extra=None, dm=True):
+    """관리자 알림 공통 (DM + 채널 + 웹훅/SMS)"""
+    try:
+        if str(db.get_setting('admin_stock_alert', '1') or '1').lower() in ('0', 'false', 'off', 'no'):
+            return
+    except Exception:
+        pass
+    body = ((mention + ' ') if mention else '') + str(text)
+    if dm:
+        raw_ids = str(db.get_setting('admin_alert_dm_ids', '') or '')
+        ids = [x for x in raw_ids.replace(',', ' ').split() if x.strip().isdigit()]
+        if not ids:
+            try:
+                ids = [str(a.get('user_id') if isinstance(a, dict) else a[0]) for a in (db.get_admins() or [])]
+                ids = [x for x in ids if str(x).isdigit()]
+            except Exception:
+                ids = []
+        for uid in ids[:5]:
+            try:
+                send_dm_with_file(uid, None, content=body)
+            except Exception as e:
+                logger.warning(f"[ALERT] DM 실패 {uid}: {e}")
+    try:
+        cid = (str(db.get_setting('admin_stock_alert_channel', '') or '').strip()
+               or str(db.get_setting('stock_channel_id', '') or '').strip())
+    except Exception:
+        cid = ''
+    if cid.isdigit():
+        try:
+            token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
+            if token:
+                requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                              headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
+                              json={'content': body[:1900]}, timeout=10)
+        except Exception as e:
+            logger.warning(f"[ALERT] 채널 실패: {e}")
+    try:
+        hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
+        if hook.startswith('http'):
+            payload = {'event': webhook_event, 'text': body, 'message': str(text)}
+            if extra:
+                payload.update(extra)
+            requests.post(hook, json=payload, timeout=8)
+    except Exception as e:
+        logger.warning(f"[ALERT] 웹훅 실패: {e}")
+
+
+def _notify_restock_subscribers(product, added):
+    """재입고 알림 신청자에게 DM 발송"""
+    try:
+        pid = (product or {}).get('id')
+        rows = []
+        conn = db.get_conn()
+        try:
+            rows = conn.execute("SELECT user_id FROM stock_requests WHERE product_id=? "
+                                "AND COALESCE(status,'pending')='pending'", (pid,)).fetchall()
+        except Exception:
+            rows = []
+        try:
+            conn.execute("UPDATE stock_requests SET status='done' WHERE product_id=? "
+                         "AND COALESCE(status,'pending')='pending'", (pid,))
+            conn.commit()
+        except Exception:
+            pass
+        conn.close()
+    except Exception as ex:
+        logger.warning(f"[RESTOCK-DM] 조회 실패: {ex}")
+        return
+    name = str((product or {}).get('name') or '상품')
+    base = (db.get_setting('dashboard_url', '') or '').rstrip('/')
+    cnt = 0
+    for r in rows:
+        uid = str(r[0] if not isinstance(r, dict) else r.get('user_id') or '').strip()
+        if not uid.isdigit():
+            continue
+        try:
+            send_dm_with_file(uid, None, content=(
+                "재입고 알림\n**%s** 이(가) 다시 입고되었습니다!\n%s"
+                % (name, (base + '/store') if base else '스토어에서 확인해 주세요.')))
+            cnt += 1
+        except Exception:
+            pass
+    if cnt:
+        logger.info(f"[RESTOCK-DM] {name} 알림 발송 {cnt}명")
+
+
+# ============ 저재고 경고 / 일일 리포트 ============
+def _low_stock_loop():
+    """재고가 임계치 이하로 떨어지면 관리자 알림 (12시간 쿨다운)"""
+    time.sleep(90)
+    while True:
+        try:
+            if str(db.get_setting('low_stock_alert', '1') or '1').lower() not in ('0', 'false', 'off', 'no'):
+                try:
+                    th = int(str(db.get_setting('low_stock_threshold', '3') or '3'))
+                except Exception:
+                    th = 3
+                for p in (db.get_products() or []):
+                    try:
+                        pid = p.get('id')
+                        stock = db.count_available_keys(pid)
+                        if stock > th:
+                            continue
+                        key = 'low_stock_notified_%s' % pid
+                        last = str(db.get_setting(key, '') or '')
+                        now = datetime.now()
+                        if last:
+                            try:
+                                if (now - datetime.fromisoformat(last)).total_seconds() < 43200:
+                                    continue
+                            except Exception:
+                                pass
+                        _admin_alert("저재고 경고\n상품: %s\n남은 재고: %s개 (기준 %s개)"
+                                     % (p.get('name'), stock, th),
+                                     webhook_event='low_stock',
+                                     extra={'product': p.get('name'), 'stock': stock})
+                        db.set_setting(key, now.isoformat(timespec='seconds'))
+                    except Exception as e:
+                        logger.warning(f"[LOWSTOCK] {e}")
+        except Exception as e:
+            logger.warning(f"[LOWSTOCK] loop: {e}")
+        time.sleep(900)
+
+
+def _broadcast_all(title, msg, to_sms=False):
+    """전체 유저 DM (+선택: 문자 웹훅)"""
+    sent = failed = 0
+    rows = []
+    try:
+        conn = db.get_conn()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT discord_id FROM store_accounts WHERE COALESCE(banned,0)=0").fetchall()]
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[BROADCAST] 조회: {e}")
+    seen = set()
+    for r in rows:
+        uid = str(r.get('discord_id') or '').strip()
+        if not uid.isdigit() or uid in seen or len(seen) >= 500:
+            continue
+        seen.add(uid)
+        try:
+            send_dm_with_file(uid, None, content="[%s]\n%s" % (title, msg))
+            sent += 1
+            time.sleep(0.4)
+        except Exception:
+            failed += 1
+    if to_sms:
+        try:
+            hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
+            if hook.startswith('http'):
+                requests.post(hook, json={'event': 'broadcast', 'title': title,
+                                          'message': msg, 'text': "[%s] %s" % (title, msg)}, timeout=8)
+        except Exception as e:
+            logger.warning(f"[BROADCAST] sms: {e}")
+    logger.info(f"[BROADCAST] {title} → {sent}명 (실패 {failed})")
+    return sent, failed
+
+
 def _notify_admin_restock(product, added, total_stock=None):
     """입고 알림 → 관리자 DM + 지정 채널 + 외부 웹훅(문자/Tasker 등)"""
     try:
@@ -1261,6 +1420,22 @@ def api_update_product(pid):
         discount=data.get('discount'),
         hot=data.get('hot')
     )
+    # 할인 설정 → 관리자 문자 알림 (웹훅) + 원하면 전체 유저 공지
+    try:
+        disc = data.get('discount')
+        if disc is not None and str(disc).strip() not in ('', '0'):
+            prods = {p['id']: p for p in (db.get_products() or []) if p.get('id')}
+            pname = (prods.get(pid) or {}).get('name') or ('상품 #%s' % pid)
+            text = "할인 적용\n상품: %s\n할인율: %s%%" % (pname, disc)
+            _admin_alert(text, webhook_event='discount',
+                         extra={'product': pname, 'discount': disc})
+            if str(db.get_setting('discount_auto_broadcast', '0') or '0').lower() in ('1', 'true', 'on'):
+                threading.Thread(target=_broadcast_all,
+                                 args=("[할인] %s %s%% 할인" % (pname, disc),
+                                       "지금 %s 이(가) %s%% 할인 중입니다! 스토어에서 확인하세요." % (pname, disc),
+                                       False), daemon=True).start()
+    except Exception as _e:
+        logger.warning(f"[DISCOUNT] 알림 실패: {_e}")
     return jsonify({'success': True})
 
 @app.route('/api/products/<int:pid>', methods=['DELETE'])
@@ -1326,6 +1501,7 @@ def api_add_key_files(pid):
     try:
         if count:
             _notify_admin_restock(product, count)
+            _notify_restock_subscribers(product, count)
     except Exception as _e:
         logger.warning(f"[RESTOCK] 알림 실패: {_e}")
 
@@ -1544,6 +1720,130 @@ def api_restock_test():
         prod = (db.get_products() or [{}])[0]
         _notify_admin_restock(prod, 1)
         return jsonify({'success': True, 'message': '입고 알림 테스트를 발송했습니다. (DM/채널/웹훅 로그 확인)'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _daily_report_loop():
+    """매일 지정 시각에 매출/주문/신규/미처리충전 요약"""
+    time.sleep(120)
+    while True:
+        try:
+            if str(db.get_setting('daily_report_enabled', '0') or '0').lower() in ('1', 'true', 'on', 'yes'):
+                try:
+                    hh = int(str(db.get_setting('daily_report_hour', '22') or '22'))
+                except Exception:
+                    hh = 22
+                now = datetime.now()
+                today = now.strftime('%Y-%m-%d')
+                if now.hour == hh and str(db.get_setting('daily_report_last', '') or '') != today:
+                    sales = cnt = newu = pend = 0
+                    try:
+                        conn = db.get_conn()
+                        row = conn.execute("SELECT COALESCE(SUM(amount),0), COUNT(*) FROM orders "
+                                           "WHERE date(created_at)=date('now','localtime') "
+                                           "AND COALESCE(status,'') NOT IN ('cancel','refund')").fetchone()
+                        sales, cnt = row[0], row[1]
+                        newu = conn.execute("SELECT COUNT(*) FROM store_accounts "
+                                            "WHERE date(created_at)=date('now','localtime')").fetchone()[0]
+                        try:
+                            pend = conn.execute("SELECT COUNT(*) FROM charges "
+                                                "WHERE COALESCE(status,'pending')='pending'").fetchone()[0]
+                        except Exception:
+                            pend = 0
+                        conn.close()
+                    except Exception as e:
+                        logger.warning(f"[REPORT] {e}")
+                    _admin_alert("일일 리포트 (%s)\n매출: %sP\n주문: %s건\n신규 가입: %s명\n미처리 충전: %s건"
+                                 % (today, format(int(sales), ','), int(cnt), int(newu), int(pend)),
+                                 webhook_event='daily_report',
+                                 extra={'sales': int(sales), 'orders': int(cnt), 'new_users': int(newu),
+                                        'pending_charges': int(pend)})
+                    db.set_setting('daily_report_last', today)
+        except Exception as e:
+            logger.warning(f"[REPORT] loop: {e}")
+        time.sleep(300)
+
+
+try:
+    threading.Thread(target=_low_stock_loop, daemon=True).start()
+    threading.Thread(target=_daily_report_loop, daemon=True).start()
+    logger.info("[ALERT] 저재고·일일리포트 루프 시작")
+except Exception as _e:
+    logger.warning(f"[ALERT] 루프 시작 실패: {_e}")
+
+
+@app.route('/api/broadcast', methods=['POST'])
+@login_required
+def api_broadcast():
+    """전체 유저 공지: DM + 문자(웹훅) 동시 발송"""
+    data = request.get_json(silent=True) or {}
+    msg = str(data.get('message') or '').strip()
+    if not msg:
+        return jsonify({'success': False, 'error': '내용을 입력해 주세요.'}), 400
+    title = str(data.get('title') or '공지').strip()[:60]
+    to_dm = bool(data.get('dm', True))
+    to_sms = bool(data.get('sms', True))
+    sent = failed = 0
+    if to_dm:
+        rows = []
+        try:
+            conn = db.get_conn()
+            rows = [dict(r) for r in conn.execute(
+                "SELECT discord_id FROM store_accounts WHERE COALESCE(banned,0)=0").fetchall()]
+            conn.close()
+        except Exception as e:
+            logger.warning(f"[BROADCAST] 유저 조회: {e}")
+        seen = set()
+        for r in rows:
+            uid = str(r.get('discord_id') or '').strip()
+            if not uid.isdigit() or uid in seen:
+                continue
+            seen.add(uid)
+            if len(seen) > 500:
+                break
+            try:
+                send_dm_with_file(uid, None, content="[%s]\n%s" % (title, msg))
+                sent += 1
+                time.sleep(0.4)
+            except Exception:
+                failed += 1
+    sms_ok = False
+    if to_sms:
+        try:
+            hook = str(db.get_setting('admin_stock_alert_webhook', '') or '').strip()
+            if hook.startswith('http'):
+                requests.post(hook, json={'event': 'broadcast', 'title': title,
+                                          'message': msg, 'text': "[%s] %s" % (title, msg)}, timeout=8)
+                sms_ok = True
+        except Exception as e:
+            logger.warning(f"[BROADCAST] sms: {e}")
+    return jsonify({'success': True, 'sent': sent, 'failed': failed, 'sms': sms_ok,
+                    'message': 'DM %s명 발송' % sent + (' · 문자 웹훅 전송' if sms_ok else '')})
+
+
+@app.route('/api/coupons/analytics', methods=['GET'])
+@login_required
+def api_coupon_analytics():
+    """쿠폰별 사용수 · 할인 기여도 · 만료 여부"""
+    try:
+        out = []
+        conn = db.get_conn()
+        rows = conn.execute("SELECT id, code, discount_type, discount_amount, percent, used_count, "
+                            "max_uses, expires_at, active FROM coupons ORDER BY id DESC").fetchall()
+        for r in rows:
+            d = dict(r)
+            pts = 0
+            try:
+                pts = conn.execute("SELECT COALESCE(SUM(ABS(amount)),0) FROM transactions "
+                                   "WHERE type='coupon' AND description LIKE ?",
+                                   ('%' + str(d.get('code') or '') + '%',)).fetchone()[0]
+            except Exception:
+                pass
+            d['discount_points'] = int(pts or 0)
+            out.append(d)
+        conn.close()
+        return jsonify({'success': True, 'coupons': out})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
