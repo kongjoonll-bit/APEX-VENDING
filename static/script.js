@@ -248,6 +248,8 @@ function openProductModal() {
   document.getElementById('product-active').value = '1';
   var _d = document.getElementById('product-discount'); if (_d) _d.value = '0';
   var _h = document.getElementById('product-hot'); if (_h) _h.checked = false;
+  var _pi = document.getElementById('product-img-prev'); if (_pi) { _pi.style.display = 'none'; _pi.src = ''; }
+  var _pf = document.getElementById('product-img-file'); if (_pf) _pf.value = '';
   document.getElementById('product-modal-title').textContent = '상품 추가';
   openModal('product-modal');
 }
@@ -265,6 +267,8 @@ async function editProduct(id) {
     document.getElementById('product-active').value = String(p.active ? 1 : 0);
     var _d = document.getElementById('product-discount'); if (_d) _d.value = Number(p.discount || 0);
     var _h = document.getElementById('product-hot'); if (_h) _h.checked = Number(p.hot || 0) === 1;
+    var _pi = document.getElementById('product-img-prev');
+    if (_pi) { _pi.style.display = 'block'; _pi.src = '/pimg/' + p.id + '?v=' + Date.now(); }
     document.getElementById('product-modal-title').textContent = '상품 수정';
     openModal('product-modal');
   } catch (err) {
@@ -898,6 +902,41 @@ async function testDepositWebhook() {
 }
 
 
+async function uploadProductImageModal(btn){
+  var id = document.getElementById('product-id').value;
+  var f = document.getElementById('product-img-file').files[0];
+  if (!id) { showToast('먼저 상품을 저장한 뒤 이미지를 업로드해 주세요.', 'error'); return; }
+  if (!f) { showToast('이미지를 선택해 주세요.', 'error'); return; }
+  if (f.size > 6 * 1024 * 1024) { showToast('6MB 이하만 업로드할 수 있습니다.', 'error'); return; }
+  var fd = new FormData(); fd.append('image', f);
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '업로드 중...';
+  try {
+    var r = await fetch('/api/product-image/' + id, {method:'POST', body: fd, credentials:'same-origin'});
+    var j = {}; try { j = await r.json(); } catch(e) {}
+    if (j.success) {
+      var prev = document.getElementById('product-img-prev');
+      if (prev) { prev.style.display = 'block'; prev.src = '/pimg/' + id + '?v=' + Date.now(); }
+      showToast('상품 이미지가 변경되었습니다.');
+      productsCache = [];
+    } else { showToast('실패: ' + (j.error || r.status), 'error'); }
+  } catch(e) { showToast('요청 실패: ' + e, 'error'); }
+  btn.disabled = false; btn.textContent = old;
+}
 
-
-
+async function resetProductImageModal(btn){
+  var id = document.getElementById('product-id').value;
+  if (!id) { showToast('저장된 상품에서만 초기화할 수 있습니다.', 'error'); return; }
+  if (!confirm('이 상품 이미지를 기본 이미지로 되돌릴까요?')) return;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '처리 중...';
+  try {
+    var r = await fetch('/api/product-image/' + id, {method:'DELETE', credentials:'same-origin'});
+    var j = {}; try { j = await r.json(); } catch(e) {}
+    if (j.success) {
+      var prev = document.getElementById('product-img-prev');
+      if (prev) { prev.style.display = 'block'; prev.src = '/static/products/' + id + '.png'; }
+      showToast('기본 이미지로 복귀했습니다.');
+      productsCache = [];
+    } else { showToast('실패: ' + (j.error || r.status), 'error'); }
+  } catch(e) { showToast('요청 실패: ' + e, 'error'); }
+  btn.disabled = false; btn.textContent = old;
+}

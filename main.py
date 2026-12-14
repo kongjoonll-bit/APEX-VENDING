@@ -1271,7 +1271,9 @@ def api_add_key_files(pid):
         except Exception as e:
             logger.error(f"Stock refresh error: {e}")
 
-    return jsonify({'success': True, 'count': count, 'skipped': skipped, 'notice': notice_ok})
+    split_stats = db.get_last_split_stats() if hasattr(db, 'get_last_split_stats') else {}
+    return jsonify({'success': True, 'count': count, 'skipped': skipped, 'notice': notice_ok,
+                    'split': split_stats})
 
 @app.route('/api/keys/<int:kid>/download')
 @login_required
@@ -1531,6 +1533,83 @@ def serve_product_image(pid):
         return resp
     except Exception:
         abort(404)
+
+
+FONT_EXT = {'.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2'}
+
+
+def _font_list():
+    try:
+        raw = db.get_setting('custom_fonts', '') or ''
+        import json as _json
+        data = _json.loads(raw) if raw.strip().startswith('[') else []
+        return [f for f in data if isinstance(f, dict) and f.get('slug')]
+    except Exception:
+        return []
+
+
+def _font_save(lst):
+    import json as _json
+    db.set_setting('custom_fonts', _json.dumps(lst, ensure_ascii=False))
+
+
+@app.route('/font/<slug>')
+def serve_font(slug):
+    import re as _re
+    if not _re.match(r'^[a-z0-9_-]{1,40}$', slug or ''):
+        abort(404)
+    asset = db.get_asset('font_' + slug)
+    if not asset:
+        abort(404)
+    resp = send_file(io.BytesIO(asset['data']), mimetype=asset['mime'] or 'font/ttf', max_age=86400)
+    resp.headers['Cache-Control'] = 'public, max-age=86400'
+    return resp
+
+
+@app.route('/api/fonts', methods=['GET'])
+@login_required
+def api_font_list():
+    return jsonify({'success': True, 'fonts': _font_list()})
+
+
+@app.route('/api/fonts', methods=['POST'])
+@login_required
+def api_font_upload():
+    import re as _re
+    f = request.files.get('font')
+    if not f or not f.filename:
+        return jsonify({'success': False, 'error': '폰트 파일을 선택해 주세요.'}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in FONT_EXT:
+        return jsonify({'success': False, 'error': 'ttf / otf / woff / woff2 만 지원합니다.'}), 400
+    data = f.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        return jsonify({'success': False, 'error': '5MB 이하만 업로드할 수 있습니다.'}), 400
+    name = (request.form.get('name') or os.path.splitext(f.filename)[0]).strip()[:40]
+    slug = _re.sub(r'[^a-z0-9]+', '-', name.lower()) or 'font'
+    slug = (slug[:28] + '-' + uuid.uuid4().hex[:4]).strip('-')
+    try:
+        db.set_asset('font_' + slug, data, FONT_EXT[ext])
+        lst = _font_list()
+        lst = [x for x in lst if x.get('slug') != slug]
+        lst.append({'slug': slug, 'name': name or slug, 'family': 'apexfont_' + slug})
+        _font_save(lst)
+        return jsonify({'success': True, 'slug': slug, 'name': name})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/fonts/<slug>', methods=['DELETE'])
+@login_required
+def api_font_delete(slug):
+    try:
+        db.delete_asset('font_' + slug)
+        _font_save([x for x in _font_list() if x.get('slug') != slug])
+        if str(db.get_setting('thumb_font', '') or '') == 'custom:' + slug:
+            db.set_setting('thumb_font', 'levelup')
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 
 @app.route('/api/product-image/<int:pid>', methods=['POST'])

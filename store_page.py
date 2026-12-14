@@ -73,6 +73,19 @@ def _product_img_url(pid):
     return '/static/products/%d.png' % int(pid)
 
 
+def _custom_fonts():
+    """관리자가 업로드한 폰트 목록 (썸네일 글씨에서 선택 가능)"""
+    try:
+        import json as _json
+        raw = db.get_setting('custom_fonts', '') or ''
+        data = _json.loads(raw) if raw.strip().startswith('[') else []
+        return [{'slug': f['slug'], 'name': f.get('name') or f['slug'],
+                 'family': f.get('family') or ('apexfont_' + f['slug'])}
+                for f in data if isinstance(f, dict) and f.get('slug')]
+    except Exception:
+        return []
+
+
 def _thumb_style():
     """썸네일 글씨(폰트/크기/색/외곽선/표시) 설정"""
     def _g(k, d):
@@ -144,6 +157,7 @@ def _inject_theme():
     ctx = {'xmas': _xmas_active()}
     ctx.update(_bg_ctx())
     ctx.update(_thumb_style())
+    ctx['custom_fonts'] = _custom_fonts()
     return ctx
 
 
@@ -1662,6 +1676,19 @@ def do_review():
     if len(''.join(content.split())) < 5:
         return redirect(url_for('store.reviews_page', err='short'))
 
+    # 상품 필수 + 구매 상품당 1개 제한
+    if not str(pid).isdigit():
+        return redirect(url_for('store.reviews_page', err='needprod'))
+    try:
+        _c0 = db.get_conn()
+        _dup = _c0.execute("SELECT id FROM store_reviews WHERE user_id=? AND product_id=? LIMIT 1",
+                           (str(_uid()), int(pid))).fetchone()
+        _c0.close()
+    except Exception:
+        _dup = None
+    if _dup:
+        return redirect(url_for('store.reviews_page', err='already'))
+
     image, itype, img_warn = None, None, ''
     f = request.files.get('image')
     if f and f.filename:
@@ -1709,6 +1736,37 @@ def do_review():
         logger.warning(f"[store] review save: {ex}")
         return redirect(url_for('store.reviews_page', err='review'))
 
+    # ── 리뷰 보상 (기본 50P · 1일 2회) ──
+    _reward, _note = 0, ''
+    try:
+        _pt = int(float(db.get_setting('review_reward_points', '50') or 50))
+    except Exception:
+        _pt = 50
+    try:
+        _lim = int(float(db.get_setting('review_reward_daily_limit', '2') or 2))
+    except Exception:
+        _lim = 2
+    if _pt > 0:
+        _today = 0
+        try:
+            _c1 = db.get_conn()
+            _today = int(_c1.execute(
+                "SELECT COUNT(*) FROM transactions WHERE user_id=? AND type='review' "
+                "AND date(created_at,'+9 hours')=date('now','+9 hours')",
+                (str(_uid()),)).fetchone()[0])
+            _c1.close()
+        except Exception:
+            _today = 0
+        if _lim <= 0 or _today < _lim:
+            try:
+                db.add_balance(str(_uid()), session.get('store_name') or 'user', _pt,
+                               trans_type='review', description='후기 작성 보상')
+                _reward = _pt
+            except Exception as ex:
+                logger.warning(f"[store] review reward: {ex}")
+        else:
+            _note = 'daily'
+
     cid = str(db.get_setting('review_channel_id', '') or '').strip()
     if cid.isdigit():
         # 봇과 동일한 이미지 카드로 게시 (웹 후기)
@@ -1730,7 +1788,7 @@ def do_review():
                 'color': 0xE6B64A,
                 'author': {'name': 'APEX VENDING · 웹 후기'},
                 'image': {'url': 'attachment://review.png'}}, filename='review.png'):
-            return redirect(url_for('store.reviews_page', ok='review'))
+            return redirect(url_for('store.reviews_page', ok='review', pt=_reward, note=_note))
         _discord_post(cid, embed={
             'title': '새 후기 (웹)',
             'description': content[:600],
@@ -1743,7 +1801,7 @@ def do_review():
             'footer': {'text': 'APEX 로블쿠키 · 후기'},
         })
     return redirect(url_for('store.reviews_page', ok=('review_img' if image else 'review'),
-                            warn=(img_warn or '')))
+                            warn=(img_warn or ''), pt=_reward, note=_note))
 
 
 @BP.route('/reviews/<int:rid>/delete', methods=['POST'])

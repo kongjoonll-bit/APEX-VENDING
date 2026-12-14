@@ -72,7 +72,7 @@ DEFAULT_SETTINGS = {
     'partner_panel_channel_id': '',          # 파트너 패널 채널 (숨김 예외)
     'stock_request_channel_id': '',          # 재고요청 채널
     'stock_notice_mention_role': 'true',     # 입고알림에 재고핑 역할 멘션
-    'review_reward_points': '0',             # 후기 작성 보상 포인트 (0=지급 안 함)
+    'review_reward_points': '50',             # 후기 작성 보상 포인트 (0=지급 안 함)
     'review_reward_daily_limit': '2',        # 1인당 하루 후기 보상 횟수 (0=무제한)
     'join_role_id': '',                      # 서버 입장 시 자동 지급 역할
     # 파트너 카테고리에서 숨기지 않을 채널 (콤마 구분)
@@ -520,6 +520,49 @@ def delete_product(pid):
     conn.close()
 
 # ============ KEYS ============
+# ============ 멀티 쿠키 분할 ============
+_COOKIE_HEADER_RE = re.compile(r'^\s*apex', re.IGNORECASE)
+_LAST_SPLIT = {'files': 0, 'blocks': 0, 'dup': 0, 'skipped': 0}
+
+
+def split_cookie_blocks(text):
+    """한 파일에 여러 쿠키가 있을 때 'APEX'로 시작하는 블록 단위로 분할.
+    각 블록의 첫 줄(APEX 로블쿠키 ...)은 그대로 유지된다."""
+    if not text:
+        return []
+    norm = text.replace('\r\n', '\n').replace('\r', '\n')
+    lines = norm.split('\n')
+    blocks, cur = [], []
+    for ln in lines:
+        if _COOKIE_HEADER_RE.match(ln):
+            if cur:
+                blocks.append(cur)
+            cur = [ln]
+        else:
+            if cur:
+                cur.append(ln)
+            elif ln.strip():
+                cur.append(ln)
+    if cur:
+        blocks.append(cur)
+
+    out = []
+    for b in blocks:
+        t = '\n'.join(b).strip()
+        if not t:
+            continue
+        # 쿠키 시그니처가 있는 블록만 재고로 인정
+        if ('_|WARNING' in t) or ('Username' in t) or ('Username' in t.lower()):
+            out.append(t)
+        elif len(blocks) == 1:
+            out.append(t)   # 단일 블록은 형식 불문 허용(기존 파일 호환)
+    return out
+
+
+def get_last_split_stats():
+    return dict(_LAST_SPLIT)
+
+
 def add_keys(product_id, key_list):
     """텍스트 키 여러 개 등록 → 등록된 개수 반환"""
     conn = get_conn()
@@ -535,32 +578,77 @@ def add_keys(product_id, key_list):
     conn.close()
     return count
 
-def add_key_files(product_id, files):
+def add_key_files(product_id, files, split=True):
     """파일(txt 등)을 재고로 등록 → 등록된 개수 반환
 
-    files: [(filename, bytes), ...] 형태
-    파일 1개 = 재고 1개이며, 구매 시 해당 파일이 DM 첨부파일로 전송됩니다.
+    files: [(filename, bytes), ...]
+    · 파일 1개에 쿠키가 여러 개면 'APEX' 헤더 기준으로 자동 분할해 각각 재고로 등록
+    · 동일 내용 중복은 자동 제외
     """
+    global _LAST_SPLIT
+    _LAST_SPLIT = {'files': 0, 'blocks': 0, 'dup': 0, 'skipped': 0}
     if not files:
         return 0
+    import hashlib
     conn = get_conn()
     c = conn.cursor()
     count = 0
+    seen = set()
     for item in files:
         try:
             name, data = item
         except (TypeError, ValueError):
             continue
         if not data:
+            _LAST_SPLIT['skipped'] += 1
             continue
         name = stock_file_name((name or '').strip() or 'file.txt')
-        data = strip_stock_header_bytes(data)
-        c.execute(
-            'INSERT INTO keys (product_id, key_value, file_name, file_data, file_size) '
-            'VALUES (?, ?, ?, ?, ?)',
-            (product_id, '', name, sqlite3.Binary(data), len(data))
-        )
-        count += 1
+        _LAST_SPLIT['files'] += 1
+
+        text = ''
+        if split:
+            try:
+                text = data.decode('utf-8', 'ignore')
+            except Exception:
+                text = ''
+        blocks = split_cookie_blocks(text) if (split and text) else []
+        if len(blocks) <= 1:
+            payload = [data]
+            names = [name]
+        else:
+            ext = os.path.splitext(name)[1] or '.txt'
+            base = os.path.splitext(name)[0]
+            payload, names = [], []
+            for idx, blk in enumerate(blocks, 1):
+                payload.append(blk.encode('utf-8'))
+                names.append('%s__%d%s' % (base, idx, ext))
+            _LAST_SPLIT['blocks'] += len(blocks)
+
+        for fname, fdata in zip(names, payload):
+            if not fdata:
+                _LAST_SPLIT['skipped'] += 1
+                continue
+            sig = hashlib.sha1(fdata).hexdigest()
+            if sig in seen:
+                _LAST_SPLIT['dup'] += 1
+                continue
+            seen.add(sig)
+            try:
+                dup_row = c.execute(
+                    'SELECT id FROM keys WHERE product_id=? AND file_size=? AND file_data=? LIMIT 1',
+                    (product_id, len(fdata), sqlite3.Binary(fdata))).fetchone()
+                if dup_row:
+                    _LAST_SPLIT['dup'] += 1
+                    continue
+            except Exception:
+                pass
+            try:
+                c.execute('INSERT INTO keys (product_id, key_value, file_name, file_data, file_size) '
+                          'VALUES (?, ?, ?, ?, ?)',
+                          (product_id, '', fname, sqlite3.Binary(fdata), len(fdata)))
+                count += 1
+            except Exception:
+                _LAST_SPLIT['skipped'] += 1
     conn.commit()
     conn.close()
     return count

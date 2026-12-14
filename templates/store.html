@@ -145,35 +145,83 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 .grid{grid-template-columns:1fr}.hero h1{font-size:27px}}
 </style>
 
-<div id="splash" style="position:fixed;inset:0;z-index:999;display:grid;place-items:center;
-     background:radial-gradient(circle at 50% 40%,#0d1420,#04060a 70%);transition:opacity .45s ease">
-  <div style="text-align:center">
-    <svg viewBox="0 0 64 64" style="width:74px;height:74px;filter:drop-shadow(0 0 28px rgba(56,189,248,.55));
-         animation:splashPulse 1.6s ease-in-out infinite">
-      <defs><linearGradient id="spg" x1="0" y1="1" x2="1" y2="0">
-        <stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>
-      <path d="M32 12 L52 56 H40 L32 36 L24 56 H12 Z" fill="url(#spg)"/>
-      <rect x="21" y="41" width="22" height="6" rx="3" fill="#f5c64a"/>
-    </svg>
-    <div style="margin-top:14px;font-size:19px;font-weight:900;letter-spacing:-.03em;color:#fff">
-      APEX <span style="color:#a78bfa">로블쿠키</span></div>
-    <div style="margin-top:6px;font-size:11px;letter-spacing:.18em;color:#6b778c">LOADING</div>
-    <div style="width:120px;height:2px;margin:16px auto 0;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden">
-      <div style="width:40%;height:100%;background:linear-gradient(90deg,#3ad6a5,#22d3ee);
-           animation:splashBar 1.1s ease-in-out infinite"></div>
+<div id="splash" role="status" aria-label="로딩중">
+  <div class="sp-wrap">
+    <div class="sp-orb">
+      <span class="sp-ring"></span>
+      <span class="sp-ring sp2"></span>
+      <svg viewBox="0 0 64 64" class="sp-logo" aria-hidden="true">
+        <defs>
+          <linearGradient id="spg" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#8ef0c9"/><stop offset="55%" stop-color="#3ad6a5"/>
+            <stop offset="100%" stop-color="#f0c75e"/>
+          </linearGradient>
+        </defs>
+        <path d="M32 9 L54 57 H41 L32 34 L23 57 H10 Z" fill="url(#spg)"/>
+        <rect x="20" y="42" width="24" height="7" rx="3.5" fill="#f5c64a"/>
+      </svg>
     </div>
+    <div class="sp-brand">APEX <span>로블쿠키</span></div>
+    <div class="sp-sub">ROBLOX COOKIE STORE</div>
+    <div class="sp-bar"><i></i></div>
+    <div class="sp-pct"><b id="spPct">0</b>%</div>
   </div>
 </div>
 <style>
-@keyframes splashPulse{0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.06);opacity:1}}
-@keyframes splashBar{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;
+  background:radial-gradient(900px 520px at 50% 34%,#0d1822,#04060a 72%);
+  transition:opacity .5s ease;overflow:hidden}
+#splash::before{content:"";position:absolute;inset:-20%;pointer-events:none;
+  background:radial-gradient(circle at 30% 20%,rgba(58,214,165,.16),transparent 58%),
+             radial-gradient(circle at 72% 78%,rgba(240,199,94,.12),transparent 58%);
+  animation:spAurora 8s ease-in-out infinite}
+@keyframes spAurora{50%{transform:translate3d(0,-18px,0) scale(1.06)}}
+.sp-wrap{position:relative;text-align:center;animation:spIn .7s cubic-bezier(.2,.7,.2,1) both}
+@keyframes spIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.sp-orb{position:relative;width:112px;height:112px;margin:0 auto 20px;display:grid;place-items:center}
+.sp-ring{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(58,214,165,.9),transparent 32%,rgba(240,199,94,.85),transparent 66%,rgba(58,214,165,.9));
+  -webkit-mask:radial-gradient(circle,transparent 56%,#000 57%);mask:radial-gradient(circle,transparent 56%,#000 57%);
+  animation:spSpin 2.4s linear infinite}
+.sp-ring.sp2{inset:9px;animation-duration:3.8s;animation-direction:reverse;opacity:.55}
+@keyframes spSpin{to{transform:rotate(360deg)}}
+.sp-logo{width:56px;height:56px;position:relative;filter:drop-shadow(0 8px 26px rgba(58,214,165,.5));
+  animation:spFloat 2.6s ease-in-out infinite}
+@keyframes spFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.04)}}
+.sp-brand{margin-top:2px;font-size:22px;font-weight:900;letter-spacing:-.03em;color:#fff;
+  display:inline-flex;align-items:baseline;gap:8px}
+.sp-brand span{background:linear-gradient(100deg,#8ef0c9,#f0c75e);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp-sub{margin-top:7px;font-size:9.5px;font-weight:900;letter-spacing:.34em;color:#5d6b7e}
+.sp-bar{width:168px;height:3px;margin:20px auto 0;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.sp-bar i{display:block;width:36%;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#3ad6a5,#8ef0c9,#f0c75e);animation:spBar 1.15s ease-in-out infinite}
+@keyframes spBar{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+.sp-pct{margin-top:10px;font-size:11px;font-weight:900;letter-spacing:.08em;color:#7b8a9d;
+  font-variant-numeric:tabular-nums}
+.sp-pct b{color:#8ef0c9}
+@media(prefers-reduced-motion:reduce){ #splash *{animation:none!important}}
 </style>
 <script>
-window.addEventListener('load', function(){
-  var s=document.getElementById('splash');
-  if(!s) return;
-  setTimeout(function(){ s.style.opacity='0'; setTimeout(function(){ s.remove(); }, 460); }, 320);
-});
+(function(){
+  var pct = 0, el = document.getElementById('spPct');
+  var t = setInterval(function(){
+    pct = Math.min(96, pct + Math.random() * 12);
+    if (el) el.textContent = Math.round(pct);
+  }, 140);
+  function done(){
+    clearInterval(t);
+    if (el) el.textContent = '100';
+    var s2 = document.getElementById('splash');
+    if (!s2) return;
+    setTimeout(function(){
+      s2.style.opacity = '0';
+      setTimeout(function(){ s2.remove(); }, 520);
+    }, 260);
+  }
+  if (document.readyState === 'complete') done();
+  else window.addEventListener('load', done);
+  setTimeout(done, 2600);   // 안전장치
+})();
 </script>
 
 <nav><div class="nav-in">
@@ -929,6 +977,8 @@ window.addEventListener('load', function(){
   {% set _err = {'short':'후기 내용을 5자 이상 적어주세요.',
                  'rate':'요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
                  'review':'저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+                 'needprod':'리뷰는 상품을 선택해야 작성할 수 있습니다.',
+                 'already':'이미 이 상품에 후기를 작성했습니다. (상품당 1개)',
                  'bulkempty':'일괄 등록할 내용을 입력해 주세요.'} %}
   {% if err %}
   <div class="box" style="border-color:rgba(239,68,68,.45);color:#ffbcbc;margin-bottom:12px;font-weight:800;font-size:13px">
@@ -939,6 +989,11 @@ window.addEventListener('load', function(){
     {% if ok.startswith('bulk') %}후기 {{ ok[4:] }}건이 등록되었습니다.
     {% elif ok == 'deleted' %}후기를 삭제했습니다.
     {% else %}후기가 등록되었습니다.{% endif %}
+    {% if request.args.get('pt') and request.args.get('pt') != '0' %}
+      <b style="color:#f0c75e"> · +{{ request.args.get('pt') }}P 지급</b>
+    {% elif request.args.get('note') == 'daily' %}
+      <span style="color:#f3d189"> · 오늘 보상 한도 도달 — 포인트는 지급되지 않았습니다</span>
+    {% endif %}
     {% if request.args.get('warn') %}
       <span style="color:#f3d189;font-weight:700"> · 이미지는 {{ {'imgsize':'용량 초과(2MB)','imgtype':'지원하지 않는 형식','imgbad':'손상된 파일'}.get(request.args.get('warn'), request.args.get('warn')) }}으로 제외되었습니다</span>
     {% endif %}
@@ -947,7 +1002,11 @@ window.addEventListener('load', function(){
 
   {% if me %}
   <div class="box" id="write" style="margin-bottom:16px">
-    <h3 style="margin:0 0 10px;font-size:14.5px;font-weight:800">후기 작성</h3>
+    <h3 style="margin:0 0 8px;font-size:14.5px;font-weight:800">후기 작성</h3>
+    <p style="margin:0 0 10px;font-size:12px;color:var(--muted);line-height:1.7">
+      · 구매한 <b style="color:#e6eef8">상품당 1개</b>만 작성할 수 있습니다.<br>
+      · 작성 시 <b style="color:#f0c75e">50P</b> 지급 · <b style="color:#e6eef8">1일 2회</b>까지 보상됩니다.
+    </p>
     <form method="post" action="/store/reviews" enctype="multipart/form-data"
           style="display:grid;gap:10px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -957,7 +1016,7 @@ window.addEventListener('load', function(){
           <option value="3">★★★☆☆</option><option value="2">★★☆☆☆</option>
           <option value="1">★☆☆☆☆</option>
         </select>
-        <select name="product_id" style="flex:1;min-width:180px">
+        <select name="product_id" required style="flex:1;min-width:180px">
           <option value="">상품 선택 (선택)</option>
           {% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
         </select>
@@ -2331,8 +2390,10 @@ h2::after{
 </script>
 
 <style id="thumb-style">
+  {% if custom_fonts %}{% for f in custom_fonts %}@font-face{font-family:'{{ f.family }}';src:url('/font/{{ f.slug }}');font-display:swap}
+  {% endfor %}{% endif %}
   :root{
-    --thumb-font:{% if thumb_font == 'system' %}system-ui,'Malgun Gothic',sans-serif{% elif thumb_font == 'recipekorea' %}'Recipekorea','Malgun Gothic',sans-serif{% else %}'LevelUp','Recipekorea',sans-serif{% endif %};
+    --thumb-font:{% if thumb_font and thumb_font.startswith('custom:') %}'apexfont_{{ thumb_font.split(':')[1] }}',{% endif %}{% if thumb_font == 'system' %}system-ui,'Malgun Gothic',sans-serif{% elif thumb_font == 'recipekorea' %}'Recipekorea','Malgun Gothic',sans-serif{% else %}'LevelUp','Recipekorea',sans-serif{% endif %};
     --thumb-size:{{ thumb_size or 24 }}px;
     --thumb-color:{{ thumb_color or '#ffffff' }};
     --thumb-stroke:{{ thumb_stroke or 0 }}px;
@@ -2348,6 +2409,24 @@ h2::after{
   @media(max-width:640px){
     .thumbArt{font-size:calc(var(--thumb-size) * .82)!important}
   }
+</style>
+
+<style id="mobile-nav-fix">
+@media(max-width:640px){
+  .nav-in{flex-wrap:wrap;height:auto!important;padding:10px 14px 11px!important;row-gap:8px}
+  .nav-links{order:3;width:100%;display:flex!important;gap:6px;margin:2px 0 0!important;
+    overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;padding:2px 0 3px}
+  .nav-links::-webkit-scrollbar{display:none}
+  .nav-links a{flex:0 0 auto;width:auto!important;font-size:12px!important;padding:9px 13px!important;
+    white-space:nowrap;border:1px solid rgba(148,163,184,.16);border-radius:999px;
+    background:rgba(255,255,255,.045);line-height:1}
+  .nav-links a:active{background:rgba(58,214,165,.16);color:#7ff0bb}
+  /* 가랜드가 메뉴 위로 올라오지 않게 네비 하단으로 고정 */
+  body.xmas nav::before{bottom:-1px!important;height:7px!important;opacity:.8}
+  body.xmas nav::after{height:4px!important}
+  main{padding-top:16px!important}
+}
 </style>
 </body>
 </html>
