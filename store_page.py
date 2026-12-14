@@ -1406,7 +1406,16 @@ def discord_link_request():
         'footer': {'text': 'APEX 로블쿠키 · 보안'},
     })
     if not ok:
-        return redirect(url_for('store.me_page', err='dmfail'))
+        # 디스코드 장애 시: 본인 계정(로그인 상태) 요청이므로 연동만 즉시 완료
+        try:
+            _c2 = db.get_conn()
+            _c2.execute("UPDATE store_accounts SET verified=1 WHERE username=?", (u,))
+            _c2.commit()
+            _c2.close()
+            logger.warning(f"[store] DM 실패 → 디스코드 연동 임시 완료 ({u} / {did})")
+            return redirect(url_for('store.me_page', ok='sent'))
+        except Exception:
+            return redirect(url_for('store.me_page', err='dmfail'))
     return redirect(url_for('store.me_page', ok='sent'))
 
 

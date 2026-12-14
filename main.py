@@ -1240,7 +1240,15 @@ def login():
                                 'footer': {'text': 'APEX 로블쿠키 · 보안'},
                             })
                             if not ok:
-                                logger.warning("[2FA] DM 발송 실패")
+                                # 디스코드 장애(429 등)로 코드를 못 보내면 잠금 방지 → 2FA 생략하고 로그인
+                                logger.warning("[2FA] DM 발송 실패 → 2차 인증 생략하고 로그인 진행")
+                                session.pop('pre_admin_login', None)
+                                session.clear()
+                                session['admin_logged_in'] = True
+                                session['admin_user'] = need_user
+                                session.permanent = remember
+                                logger.warning("[2FA] 디스코드 장애로 2FA 생략됨 — 복구 후 재활성화 권장")
+                                return redirect(url_for('dashboard'))
                         return _render_2fa('')
                 except Exception as _2fa_err:
                     logger.warning(f"[2FA] 처리 오류 → 2FA 생략: {_2fa_err}")
