@@ -521,41 +521,100 @@ def delete_product(pid):
 
 # ============ KEYS ============
 # ============ 멀티 쿠키 분할 ============
-_COOKIE_HEADER_RE = re.compile(r'^\s*apex', re.IGNORECASE)
+_COOKIE_HEADER_RE = re.compile(r'^\s*(apex|инструкция|instruction|@?cookiestock_faq)', re.IGNORECASE)
+_COOKIE_INSTR_RE = re.compile(r'^\s*(инструкция|instruction|@?cookiestock_faq)', re.IGNORECASE)
+_COOKIE_USER_RE = re.compile(r'^\s*Username\s*:', re.IGNORECASE)
 _LAST_SPLIT = {'files': 0, 'blocks': 0, 'dup': 0, 'skipped': 0}
 
 
+def _normalize_record(seg):
+    """레코드 → 'APEX로블쿠키 | <쿠키>' 형태로 정규화 (첫 줄 헤더 유지)"""
+    seg = [x for x in seg if (x or '').strip()]
+    if not seg:
+        return ''
+    first = seg[0]
+    if _COOKIE_INSTR_RE.match(first):
+        seg = seg[1:]
+        if not seg:
+            return ''
+        first = seg[0]
+    if _COOKIE_HEADER_RE.match(first) and 'apex' in first.lower():
+        rest = first.split('|', 1)[1] if '|' in first else ''
+        head = ('APEX로블쿠키 | ' + rest.strip()) if rest.strip() else 'APEX로블쿠키'
+        return '\n'.join([head] + seg[1:]).strip()
+    body = '\n'.join(seg).strip()
+    if not body:
+        return ''
+    if '\n' in body:
+        return 'APEX로블쿠키\n' + body
+    return 'APEX로블쿠키 | ' + body
+
+
 def split_cookie_blocks(text):
-    """한 파일에 여러 쿠키가 있을 때 'APEX'로 시작하는 블록 단위로 분할.
-    각 블록의 첫 줄(APEX 로블쿠키 ...)은 그대로 유지된다."""
+    """한 파일에 여러 쿠키가 있을 때 자동 분할.
+
+    지원 형식
+    1) 'Apex로블쿠키 | ...' 로 시작하는 블록 여러 개
+    2) 'Инструкция - @cookiestock_faq' 헤더 1개 + 'Username: ...' 줄 여러 개
+    3) 'Инструкция ...' 헤더가 쿠키마다 반복
+    → 각 블록은 'APEX로블쿠키' 로 시작하도록 정규화된다.
+    """
     if not text:
         return []
     norm = text.replace('\r\n', '\n').replace('\r', '\n')
     lines = norm.split('\n')
-    blocks, cur = [], []
+
+    # 지시문(인스트럭션) 줄은 블록 경계로 사용하고 내용에서는 제외
+    records, cur = [], []
     for ln in lines:
+        if _COOKIE_INSTR_RE.match(ln):
+            if cur:
+                records.append(cur)
+            cur = []
+            continue
         if _COOKIE_HEADER_RE.match(ln):
             if cur:
-                blocks.append(cur)
+                records.append(cur)
             cur = [ln]
-        else:
-            if cur:
-                cur.append(ln)
+            continue
+        cur.append(ln)
+    if cur:
+        records.append(cur)
+
+    # 헤더가 전혀 없고 'Username:' 줄이 여러 개면 각 줄을 레코드로 분리
+    raw = '\n'.join(lines)
+    if not _COOKIE_HEADER_RE.search(raw) and len(_COOKIE_USER_RE.findall(raw)) > 1:
+        records, cur = [], []
+        for ln in lines:
+            if _COOKIE_USER_RE.match(ln) and cur:
+                records.append(cur)
+                cur = [ln]
             elif ln.strip():
                 cur.append(ln)
-    if cur:
-        blocks.append(cur)
+        if cur:
+            records.append(cur)
+
+    # 한 레코드에 'Username:' 줄이 여러 개면 각각 별도 쿠키로 분해
+    expanded = []
+    for seg in records:
+        users = [i for i, ln in enumerate(seg) if _COOKIE_USER_RE.match(ln)]
+        if len(users) > 1:
+            for k, i in enumerate(users):
+                j = users[k + 1] if k + 1 < len(users) else len(seg)
+                expanded.append(seg[i:j])
+        else:
+            expanded.append(seg)
+    records = expanded
 
     out = []
-    for b in blocks:
-        t = '\n'.join(b).strip()
-        if not t:
+    for seg in records:
+        rec = _normalize_record(seg)
+        if not rec:
             continue
-        # 쿠키 시그니처가 있는 블록만 재고로 인정
-        if ('_|WARNING' in t) or ('Username' in t) or ('Username' in t.lower()):
-            out.append(t)
-        elif len(blocks) == 1:
-            out.append(t)   # 단일 블록은 형식 불문 허용(기존 파일 호환)
+        if ('_|WARNING' in rec) or ('Username' in rec) or ('username' in rec):
+            out.append(rec)
+        elif len(records) == 1:
+            out.append(rec)   # 단일 블록은 형식 불문 허용(기존 파일 호환)
     return out
 
 
