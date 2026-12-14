@@ -87,13 +87,28 @@ logger = logging.getLogger(__name__)
 # Render 무료 플랜은 재시작/재배포 시 디스크가 git 스냅샷으로 되돌아간다.
 # → 백업 채널의 최신본이 로컬보다 데이터가 많으면 자동으로 복원한다.
 _DB_RESTORED = False
+# ⚠️ 복원은 네트워크 대기(재시도 30회)로 수 분 걸릴 수 있다.
+#    import 단계에서 붙잡으면 Render 포트 스캔(No open ports)에 실패하므로
+#    로컬 DB로 먼저 부팅하고 복원은 백그라운드에서 수행한다.
 try:
     import db_persistence
-    _DB_RESTORED = db_persistence.restore_if_newer(db.DB_PATH)
-    if _DB_RESTORED:
-        print("[DB] 백업 채널에서 최신 DB 자동 복원 완료")
+
+    def _bg_restore():
+        global _DB_RESTORED
+        try:
+            _DB_RESTORED = db_persistence.restore_if_newer(db.DB_PATH)
+            if _DB_RESTORED:
+                print("[DB] 백업 채널에서 최신 DB 자동 복원 완료")
+                try:
+                    db.init_db()
+                except Exception as _ie:
+                    print(f"[DB] 복원 후 재초기화 실패: {_ie}")
+        except Exception as _e:
+            print(f"[DB] 백업 복원 건너뜀: {_e}")
+
+    threading.Thread(target=_bg_restore, daemon=True, name='db-restore').start()
 except Exception as _e:
-    print(f"[DB] 백업 복원 건너뜀: {_e}")
+    print(f"[DB] 백업 모듈 로드 실패: {_e}")
 
 db.init_db()
 
