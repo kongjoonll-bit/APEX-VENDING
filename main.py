@@ -2233,6 +2233,29 @@ def api_admin_command():
             conn.commit()
             return jsonify({'success': True, 'message': '%s 님 차단 완료' % row['username']})
 
+        if cmd in ('티켓', '문의'):
+            rows = conn.execute(
+                "SELECT t.id, t.username, t.subject, t.status, "
+                "(SELECT m.body FROM support_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS p "
+                "FROM support_tickets t ORDER BY (t.status='open') DESC, t.id DESC LIMIT 8").fetchall()
+            if not rows:
+                return jsonify({'success': True, 'message': '문의 없음'})
+            out = ' | '.join('#%s %s %s' % (r['id'], ('[진행]' if r['status'] == 'open' else '[종료]'), r['username'])
+                             for r in rows)
+            return jsonify({'success': True, 'message': out + '  → /store/support'})
+
+        if cmd in ('티켓삭제', '문의삭제'):
+            if not args:
+                return jsonify({'success': False, 'error': '사용법: /티켓삭제 <번호>'})
+            try:
+                tid = int(args[0].lstrip('#'))
+            except Exception:
+                return jsonify({'success': False, 'error': '번호가 올바르지 않습니다.'})
+            conn.execute("DELETE FROM support_messages WHERE ticket_id=?", (tid,))
+            conn.execute("DELETE FROM support_tickets WHERE id=?", (tid,))
+            conn.commit()
+            return jsonify({'success': True, 'message': '#%d 문의 삭제 완료' % tid})
+
         if cmd == '공지':
             body = ' '.join(args).strip()
             if not body:

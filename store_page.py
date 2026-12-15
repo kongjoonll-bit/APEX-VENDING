@@ -2404,6 +2404,19 @@ def _admin_me():
         return {'user_id': uid, 'username': name, 'balance': 0}
 
 
+def _is_admin_here(me=None):
+    """관리자 패널 로그인 또는 스토어 계정이 admin_username(kongqn0423)이면 관리자"""
+    if _is_admin_session():
+        return True
+    try:
+        if me is None:
+            me = _me()
+        want = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423').strip().lower()
+        return str((me or {}).get('username') or '').strip().lower() == want
+    except Exception:
+        return False
+
+
 def _me_or_admin():
     me = _me()
     if me:
@@ -2440,15 +2453,22 @@ def support_page():
     me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
-    is_admin = _is_admin_session()
+    is_admin = _is_admin_here(me)
     uid = str(me['user_id'])
     conn = _tk_ensure()
     try:
-        if is_admin:
-            rows = conn.execute("SELECT * FROM support_tickets ORDER BY id DESC LIMIT 100").fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM support_tickets WHERE user_id=? ORDER BY id DESC LIMIT 100",
-                                (uid,)).fetchall()
+        # 유저는 진행중인 문의 1개만 허용 → 있으면 그 방으로 바로 이동
+        if not is_admin:
+            op = conn.execute("SELECT id FROM support_tickets WHERE user_id=? AND status='open' "
+                              "ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+            if op:
+                return redirect('/store/support/%d' % op['id'])
+        where = "" if is_admin else "WHERE t.user_id=?"
+        sql = ("SELECT t.*, "
+               "(SELECT m.body FROM support_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) AS preview, "
+               "(SELECT COUNT(*) FROM support_messages m WHERE m.ticket_id=t.id) AS msg_count "
+               "FROM support_tickets t " + where + " ORDER BY (t.status='open') DESC, t.id DESC LIMIT 200")
+        rows = conn.execute(sql, (() if is_admin else (uid,))).fetchall()
         tickets = [dict(r) for r in rows]
     finally:
         conn.close()
@@ -2469,6 +2489,16 @@ def support_new():
     if not _check_csrf():
         return redirect('/store/support?err=csrf')
     subject = (request.form.get('subject') or '').strip()[:80]
+    # 중복 open 방지
+    if not _is_admin_here(me):
+        _c0 = _tk_ensure()
+        try:
+            _op = _c0.execute("SELECT id FROM support_tickets WHERE user_id=? AND status='open' "
+                              "ORDER BY id DESC LIMIT 1", (str(me['user_id']),)).fetchone()
+        finally:
+            _c0.close()
+        if _op:
+            return redirect('/store/support/%d' % _op['id'])
     body = (request.form.get('body') or '').strip()[:2000]
     if not subject or not body:
         return redirect('/store/support?err=need')
@@ -2498,7 +2528,7 @@ def support_thread(tid):
     me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
-    is_admin = _is_admin_session()
+    is_admin = _is_admin_here(me)
     conn = _tk_ensure()
     try:
         t = conn.execute("SELECT * FROM support_tickets WHERE id=?", (tid,)).fetchone()
@@ -2528,7 +2558,7 @@ def support_reply(tid):
         return redirect(url_for('store.page_login'))
     if not _check_csrf():
         return redirect('/store/support/%d?err=csrf' % tid)
-    is_admin = _is_admin_session()
+    is_admin = _is_admin_here(me)
     body = (request.form.get('body') or '').strip()[:2000]
     if not body:
         return redirect('/store/support/%d?err=need' % tid)
@@ -2567,7 +2597,7 @@ def support_reply(tid):
 @BP.route('/support/<int:tid>/close', methods=['POST'])
 def support_close(tid):
     """관리자만 종료 가능"""
-    if not _is_admin_session():
+    if not _is_admin_here():
         return redirect('/store/support?err=denied')
     if not _check_csrf():
         return redirect('/store/support/%d?err=csrf' % tid)
@@ -2599,6 +2629,28 @@ def support_image(mid):
         conn.close()
     if not row or not row['image']:
         abort(404)
-    if not _is_admin_session() and str(row['user_id']) != str(me['user_id']):
+    if not _is_admin_here() and str(row['user_id']) != str(me['user_id']):
         abort(403)
     return send_file(io.BytesIO(row['image']), mimetype=row['image_mime'] or 'image/png', max_age=600)
+
+
+@BP.route('/support/<int:tid>/delete', methods=['POST'])
+def support_delete(tid):
+    """관리자만 티켓 삭제"""
+    me = _me_or_admin()
+    if not _is_admin_here(me):
+        return redirect('/store/support?err=denied')
+    if not _check_csrf():
+        return redirect('/store/support/%d?err=csrf' % tid)
+    conn = _tk_ensure()
+    try:
+        t = conn.execute("SELECT user_id FROM support_tickets WHERE id=?", (tid,)).fetchone()
+        owner = str(t['user_id']) if t else ''
+        conn.execute("DELETE FROM support_messages WHERE ticket_id=?", (tid,))
+        conn.execute("DELETE FROM support_tickets WHERE id=?", (tid,))
+        conn.commit()
+    finally:
+        conn.close()
+    if owner:
+        _push_to_user(owner, '문의 삭제', '#%d 문의가 관리자에 의해 삭제되었습니다.' % tid)
+    return redirect('/store/support?ok=deleted')

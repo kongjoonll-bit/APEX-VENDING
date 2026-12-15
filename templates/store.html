@@ -637,108 +637,184 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
 {% if page == 'support' %}
 <style>
-.tk-card{position:relative;padding:20px 22px;border-radius:20px;margin-bottom:12px;
-  background:linear-gradient(160deg,rgba(20,27,40,.72),rgba(9,13,20,.86));
-  border:1px solid var(--line);transition:transform .22s,border-color .22s}
-.tk-card:hover{transform:translateY(-2px);border-color:rgba(58,214,165,.32)}
-.tk-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.tk-sub{font-size:15.5px;font-weight:800;color:#fff;line-height:1.4}
-.tk-meta{font-size:11.5px;color:var(--muted);margin-top:6px}
-.tk-badge{font-size:10.5px;font-weight:900;padding:3px 9px;border-radius:99px;white-space:nowrap}
-.tk-open{background:rgba(58,214,165,.16);color:#7ff0bb;border:1px solid rgba(58,214,165,.35)}
-.tk-closed{background:rgba(148,163,184,.12);color:#93a2b5;border:1px solid rgba(148,163,184,.25)}
-.tk-bubble{max-width:82%;padding:13px 16px;border-radius:16px;margin-bottom:10px;font-size:13.5px;
-  line-height:1.65;word-break:break-word;white-space:pre-wrap}
-.tk-mine{background:linear-gradient(150deg,rgba(58,214,165,.16),rgba(58,214,165,.07));
-  border:1px solid rgba(58,214,165,.28);margin-left:auto;border-bottom-right-radius:6px}
-.tk-theirs{background:rgba(30,41,59,.6);border:1px solid rgba(148,163,184,.18);
-  border-bottom-left-radius:6px}
-.tk-who{font-size:10.5px;font-weight:900;letter-spacing:.06em;color:#7b8a9d;margin-bottom:5px}
-.tk-time{font-size:10px;color:#5d6b7e;margin-top:7px}
-.tk-img{display:block;max-width:100%;border-radius:12px;margin-top:9px;border:1px solid rgba(148,163,184,.2)}
-.tk-in,.tk-ta{width:100%;padding:11px 13px;border-radius:12px;background:rgba(9,13,20,.8);
+.kp-head{display:flex;align-items:center;gap:9px;margin:2px 0 14px}
+.kp-title{font-size:21px;font-weight:900;letter-spacing:-.4px;color:#fff}
+.kp-chip{font-size:10px;font-weight:900;letter-spacing:.08em;padding:3px 8px;border-radius:99px;
+  background:rgba(58,214,165,.14);border:1px solid rgba(58,214,165,.3);color:#7ff0bb}
+.kp-rooms{border-radius:20px;overflow:hidden;border:1px solid var(--line);background:rgba(12,17,26,.55)}
+.kp-room{display:flex;align-items:center;gap:12px;padding:14px 16px;text-decoration:none;color:inherit;
+  border-bottom:1px solid rgba(148,163,184,.09);transition:background .18s}
+.kp-room:last-child{border-bottom:0}
+.kp-room:hover{background:rgba(58,214,165,.06)}
+.kp-av{width:42px;height:42px;border-radius:15px;flex:none;display:grid;place-items:center;
+  font-size:16px;font-weight:900;color:#06131a;background:linear-gradient(140deg,#8ef0c9,#3ad6a5)}
+.kp-av.cl{background:linear-gradient(140deg,#6b7a8d,#48566a);color:#e6edf7}
+.kp-main{flex:1;min-width:0}
+.kp-r1{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.kp-name{font-size:14px;font-weight:800;color:#eaf1fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp-time{font-size:10.5px;color:#5d6b7e;flex:none;font-variant-numeric:tabular-nums}
+.kp-prev{font-size:12px;color:#7b8a9d;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp-badge{font-size:9.5px;font-weight:900;padding:2px 7px;border-radius:99px;flex:none}
+.kp-open{background:rgba(58,214,165,.16);color:#7ff0bb;border:1px solid rgba(58,214,165,.32)}
+.kp-closed{background:rgba(148,163,184,.1);color:#8f9dae;border:1px solid rgba(148,163,184,.22)}
+.kp-new{border-radius:20px;border:1px solid var(--line);background:rgba(12,17,26,.55);padding:16px;margin-bottom:14px}
+.kp-in,.kp-ta{width:100%;padding:11px 13px;border-radius:12px;background:rgba(8,12,19,.85);
   border:1px solid var(--line);color:#e6edf7;font-size:13px;font-family:inherit;outline:none}
-.tk-in:focus,.tk-ta:focus{border-color:rgba(58,214,165,.45)}
-.tk-ta{min-height:92px;resize:vertical;line-height:1.6}
+.kp-in:focus,.kp-ta:focus{border-color:rgba(58,214,165,.45)}
+.kp-ta{min-height:84px;resize:vertical;line-height:1.6}
+.kp-chat{border-radius:22px;overflow:hidden;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(14,20,30,.86),rgba(9,13,20,.94));display:flex;flex-direction:column}
+.kp-top{display:flex;align-items:center;gap:11px;padding:13px 15px;border-bottom:1px solid rgba(148,163,184,.1)}
+.kp-back{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#9fb0c4;
+  background:rgba(148,163,184,.09);text-decoration:none;font-size:15px;flex:none}
+.kp-back:hover{background:rgba(58,214,165,.16);color:#8ef0c9}
+.kp-who2{flex:1;min-width:0}
+.kp-who2 b{display:block;font-size:14px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kp-who2 span{font-size:10.5px;color:#6b7a8e}
+.kp-del{font-size:10.5px;font-weight:800;color:#ff9f9f;background:rgba(255,99,99,.1);
+  border:1px solid rgba(255,99,99,.28);border-radius:9px;padding:6px 9px;cursor:pointer;flex:none}
+.kp-del:hover{background:rgba(255,99,99,.2)}
+.kp-msgs{padding:18px 15px 8px;max-height:56vh;min-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.kp-row{display:flex;gap:8px;align-items:flex-end;max-width:86%}
+.kp-row.mine{margin-left:auto;flex-direction:row-reverse}
+.kp-b{position:relative;padding:10px 13px;border-radius:15px;font-size:13.5px;line-height:1.6;
+  white-space:pre-wrap;word-break:break-word}
+.kp-b.mine{background:linear-gradient(145deg,#8ef0c9,#3ad6a5);color:#05131a;border-bottom-right-radius:5px;
+  box-shadow:0 6px 18px rgba(58,214,165,.22)}
+.kp-b.theirs{background:rgba(35,45,60,.92);color:#e9f0fa;border-bottom-left-radius:5px;
+  border:1px solid rgba(148,163,184,.14)}
+.kp-sys{font-size:10px;font-weight:900;letter-spacing:.05em;color:#7b8a9d;margin-bottom:3px}
+.kp-stamp{font-size:9.5px;color:#5d6b7e;flex:none;font-variant-numeric:tabular-nums}
+.kp-img{display:block;max-width:210px;border-radius:12px;margin-top:7px;border:1px solid rgba(0,0,0,.12)}
+.kp-empty{text-align:center;color:#6b7a8e;font-size:12.5px;padding:34px 10px}
+.kp-compose{display:flex;align-items:flex-end;gap:8px;padding:11px 13px;border-top:1px solid rgba(148,163,184,.1);
+  background:rgba(8,12,19,.7)}
+.kp-att{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;cursor:pointer;flex:none;
+  background:rgba(148,163,184,.1);color:#8fa0b4;font-size:15px;border:1px solid rgba(148,163,184,.16)}
+.kp-att:hover{color:#8ef0c9;border-color:rgba(58,214,165,.35)}
+.kp-att input{display:none}
+.kp-compose textarea{flex:1;min-height:40px;max-height:110px;padding:10px 13px;border-radius:13px;
+  background:rgba(20,27,38,.9);border:1px solid var(--line);color:#eef4fc;font-size:13px;
+  font-family:inherit;resize:none;outline:none;line-height:1.5}
+.kp-compose textarea:focus{border-color:rgba(58,214,165,.42)}
+.kp-send{width:38px;height:38px;border-radius:12px;border:0;cursor:pointer;flex:none;display:grid;
+  place-items:center;font-size:15px;color:#04121a;background:linear-gradient(140deg,#8ef0c9,#3ad6a5)}
+.kp-notice{padding:13px;text-align:center;font-size:12px;color:#7b8a9d;border-top:1px solid rgba(148,163,184,.1)}
+.kp-file{font-size:10.5px;color:#8ef0c9;margin-left:6px}
 </style>
-<div class="page-head" style="margin-bottom:16px">
-  <div>
-    <div class="page-title">문의</div>
-    <div class="page-sub">관리자와 1:1 문의 · 이미지 첨부 가능</div>
-  </div>
-</div>
-
 {% if ticket %}
-  <a href="/store/support" class="btn" style="margin-bottom:14px;display:inline-block">← 목록</a>
-  <div class="tk-card">
-    <div class="tk-row">
-      <div>
-        <div class="tk-sub">#{{ ticket.id }} · {{ ticket.subject }}</div>
-        <div class="tk-meta">{{ ticket.username }} · {{ ticket.created_at }}</div>
-      </div>
-      <span class="tk-badge {{ 'tk-open' if ticket.status=='open' else 'tk-closed' }}">{{ '진행중' if ticket.status=='open' else '종료됨' }}</span>
+<div class="kp-chat">
+  <div class="kp-top">
+    <a class="kp-back" href="/store/support">‹</a>
+    <div class="kp-av {{ 'cl' if ticket.status!='open' else '' }}" style="width:34px;height:34px;border-radius:12px;font-size:13px">{{ (ticket.username or '?')[:1] }}</div>
+    <div class="kp-who2">
+      <b>{{ ticket.username if is_admin else '관리자' }}</b>
+      <span>#{{ ticket.id }} · {{ '진행중' if ticket.status=='open' else '종료됨' }}</span>
     </div>
+    {% if is_admin %}
+    <form method="post" action="/store/support/{{ ticket.id }}/delete" onsubmit="return confirm('이 문의를 완전히 삭제할까요?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="kp-del">삭제</button>
+    </form>
+    {% endif %}
   </div>
 
-  <div style="margin:16px 0 18px">
+  <div class="kp-msgs" id="kpMsgs">
+    <div class="kp-row"><div class="kp-b theirs"><div class="kp-sys">문의 제목</div>{{ ticket.subject }}</div></div>
     {% for m in messages %}
       {% set mine = (m.sender == 'admin' and is_admin) or (m.sender == 'user' and not is_admin) %}
-      <div class="tk-bubble {{ 'tk-mine' if mine else 'tk-theirs' }}">
-        <div class="tk-who">{{ '관리자' if m.sender == 'admin' else m.sender_name }}</div>
-        {{ m.body }}
-        {% if m.has_img %}<img class="tk-img" src="/store/support/image/{{ m.id }}" alt="첨부" loading="lazy">{% endif %}
-        <div class="tk-time">{{ m.created_at }}</div>
+      <div class="kp-row {{ 'mine' if mine else '' }}">
+        <div class="kp-b {{ 'mine' if mine else 'theirs' }}">{{ m.body }}{% if m.has_img %}<img class="kp-img" src="/store/support/image/{{ m.id }}" alt="첨부" loading="lazy">{% endif %}</div>
+        <div class="kp-stamp">{{ m.created_at[5:16] }}</div>
       </div>
     {% endfor %}
   </div>
 
   {% if ticket.status == 'open' %}
-  <form method="post" action="/store/support/{{ ticket.id }}/reply" enctype="multipart/form-data" class="tk-card">
+  <form class="kp-compose" method="post" action="/store/support/{{ ticket.id }}/reply" enctype="multipart/form-data" id="kpForm">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <textarea class="tk-ta" name="body" placeholder="메시지를 입력하세요" required></textarea>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
-      <input type="file" name="image" accept="image/*" style="font-size:12px;color:var(--muted)">
-      <button class="btn btn-primary" style="margin-left:auto">보내기</button>
-      {% if is_admin %}
-      <button class="btn" formaction="/store/support/{{ ticket.id }}/close" formnovalidate
-              onclick="return confirm('문의를 종료할까요?')">문의 종료</button>
-      {% endif %}
-    </div>
-    {% if not is_admin %}<div class="tk-meta">종료는 관리자만 가능합니다.</div>{% endif %}
+    <label class="kp-att" title="이미지 첨부">＋<input type="file" name="image" accept="image/*" id="kpFile"></label>
+    <textarea name="body" placeholder="메시지를 입력하세요" required
+      onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('kpForm').submit();}"></textarea>
+    <button class="kp-send" type="submit" title="보내기">↑</button>
   </form>
+  <div id="kpFileName" class="kp-file" style="padding:0 15px 9px"></div>
   {% else %}
-  <div class="tk-card" style="text-align:center;color:var(--muted);font-size:13px">종료된 문의입니다. 새 문의를 열어주세요.</div>
+    {% if is_admin %}
+    <form class="kp-compose" method="post" action="/store/support/{{ ticket.id }}/close" style="justify-content:center">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="kp-notice" style="flex:1;border:0;padding:0">이미 종료된 문의입니다</div>
+    </form>
+    {% else %}
+    <div class="kp-notice">종료된 문의입니다 · 새 문의는 목록에서 열 수 있어요</div>
+    {% endif %}
   {% endif %}
+
+  {% if is_admin and ticket.status == 'open' %}
+  <form method="post" action="/store/support/{{ ticket.id }}/close" style="padding:0 13px 13px"
+        onsubmit="return confirm('문의를 종료할까요? 종료 후엔 메시지를 주고받을 수 없습니다.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="kp-del" style="width:100%;padding:9px;border-radius:11px">문의 종료</button>
+  </form>
+  {% endif %}
+</div>
+<script>
+(function(){
+  var m = document.getElementById('kpMsgs'); if(m) m.scrollTop = m.scrollHeight;
+  var f = document.getElementById('kpFile');
+  if(f) f.addEventListener('change', function(){
+    var n = document.getElementById('kpFileName');
+    n.textContent = (f.files && f.files[0]) ? '첨부: ' + f.files[0].name : '';
+  });
+})();
+</script>
 
 {% else %}
-  <form method="post" action="/store/support/new" enctype="multipart/form-data" class="tk-card">
+<div class="kp-head"><div class="kp-title">문의</div><span class="kp-chip">1:1</span></div>
+
+{% if is_admin %}
+  <div class="kp-rooms">
+    {% for t in tickets %}
+    <a class="kp-room" href="/store/support/{{ t.id }}">
+      <div class="kp-av {{ 'cl' if t.status!='open' else '' }}">{{ (t.username or '?')[:1] }}</div>
+      <div class="kp-main">
+        <div class="kp-r1"><div class="kp-name">{{ t.username }} · {{ t.subject }}</div><div class="kp-time">{{ t.updated_at[5:16] }}</div></div>
+        <div class="kp-prev">{{ (t.preview or '내용 없음')[:44] }}</div>
+      </div>
+      <span class="kp-badge {{ 'kp-open' if t.status=='open' else 'kp-closed' }}">{{ '진행중' if t.status=='open' else '종료' }}</span>
+    </a>
+    {% else %}
+    <div class="kp-empty">아직 들어온 문의가 없습니다</div>
+    {% endfor %}
+  </div>
+{% else %}
+  <form class="kp-new" method="post" action="/store/support/new" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div style="font-size:13px;font-weight:800;margin-bottom:9px">새 문의</div>
-    <input class="tk-in" name="subject" placeholder="제목" required maxlength="80" style="margin-bottom:9px">
-    <textarea class="tk-ta" name="body" placeholder="문의 내용을 입력하세요" required></textarea>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
-      <input type="file" name="image" accept="image/*" style="font-size:12px;color:var(--muted)">
-      <button class="btn btn-primary" style="margin-left:auto">문의 등록</button>
+    <div style="font-size:12.5px;font-weight:800;color:#dfe8f3;margin-bottom:9px">새 문의 · 진행중인 문의는 1개만 가능합니다</div>
+    <input class="kp-in" name="subject" placeholder="제목" required maxlength="80" style="margin-bottom:8px">
+    <textarea class="kp-ta" name="body" placeholder="문의 내용을 입력하세요" required></textarea>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
+      <label class="kp-att">＋<input type="file" name="image" accept="image/*"></label>
+      <span style="font-size:10.5px;color:#6b7a8e">이미지 1장 (2MB)</span>
+      <button class="kp-send" style="margin-left:auto">↑</button>
     </div>
   </form>
 
-  {% if tickets %}
+  <div class="kp-rooms">
     {% for t in tickets %}
-      <a href="/store/support/{{ t.id }}" style="text-decoration:none;color:inherit;display:block">
-        <div class="tk-card">
-          <div class="tk-row">
-            <div>
-              <div class="tk-sub">#{{ t.id }} · {{ t.subject }}</div>
-              <div class="tk-meta">{{ t.username }} · {{ t.updated_at }}</div>
-            </div>
-            <span class="tk-badge {{ 'tk-open' if t.status=='open' else 'tk-closed' }}">{{ '진행중' if t.status=='open' else '종료됨' }}</span>
-          </div>
-        </div>
-      </a>
+    <a class="kp-room" href="/store/support/{{ t.id }}">
+      <div class="kp-av {{ 'cl' if t.status!='open' else '' }}">관</div>
+      <div class="kp-main">
+        <div class="kp-r1"><div class="kp-name">{{ t.subject }}</div><div class="kp-time">{{ t.updated_at[5:16] }}</div></div>
+        <div class="kp-prev">{{ (t.preview or '내용 없음')[:44] }}</div>
+      </div>
+      <span class="kp-badge {{ 'kp-open' if t.status=='open' else 'kp-closed' }}">{{ '진행중' if t.status=='open' else '종료' }}</span>
+    </a>
+    {% else %}
+    <div class="kp-empty">문의 내역이 없습니다 · 위에서 새 문의를 남겨보세요</div>
     {% endfor %}
-  {% else %}
-    <div class="tk-card" style="text-align:center;color:var(--muted);font-size:13px">아직 문의가 없습니다.</div>
-  {% endif %}
+  </div>
+{% endif %}
 {% endif %}
 {% endif %}
 
