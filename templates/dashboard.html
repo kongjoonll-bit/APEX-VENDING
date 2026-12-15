@@ -3525,16 +3525,19 @@ async function uploadDb(btn){
 </script>
 
 <style id="layout-fix">
-html,body{overflow-x:hidden;max-width:100%;margin:0}
-.main{margin-left:0!important;width:100%!important;max-width:none!important;
-  padding:24px 26px 40px 286px!important;box-sizing:border-box!important;overflow-x:hidden}
+html,body{overflow-x:hidden;max-width:100%}
+body{padding-left:260px!important;box-sizing:border-box;margin:0}
+.sidebar{position:fixed!important;left:0;top:0;width:260px;height:100vh}
+.main{margin-left:0!important;margin-right:0!important;width:auto!important;max-width:none!important;
+  padding:24px 26px 40px!important;box-sizing:border-box!important}
 .main>*{max-width:100%;min-width:0}
 .card,.grid,.row,.form-group{min-width:0;max-width:100%;box-sizing:border-box}
-.card{overflow:hidden}
 input,textarea,select,button{max-width:100%;box-sizing:border-box}
 .rl-row-edit{grid-template-columns:minmax(0,1fr) 68px 60px 60px 30px!important}
 .rl-row-edit input{width:100%!important;min-width:0}
 @media(max-width:820px){
+  body{padding-left:0!important}
+  .sidebar{position:relative!important;width:100%!important;height:auto!important}
   .main{padding:14px!important}
 }
 </style>
