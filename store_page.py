@@ -2173,6 +2173,11 @@ def stock_subscribe():
                      "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, username TEXT, "
                      "product_id INTEGER, product_hint TEXT, content TEXT, status TEXT DEFAULT 'pending', "
                      "created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        try:
+            conn.execute("ALTER TABLE stock_requests ADD COLUMN product_id INTEGER DEFAULT 0")
+            conn.commit()
+        except Exception:
+            pass
         ex = conn.execute("SELECT id FROM stock_requests WHERE user_id=? AND product_id=? "
                           "AND COALESCE(status,'pending')='pending'", (uid, pid)).fetchone()
         if ex:

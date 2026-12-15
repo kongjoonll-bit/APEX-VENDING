@@ -491,10 +491,22 @@ def _notify_restock_subscribers(product, added):
         pid = (product or {}).get('id')
         conn = db.get_conn()
         try:
-            rows = conn.execute("SELECT user_id FROM stock_requests WHERE product_id=? "
-                                "AND COALESCE(status,'pending')='pending'", (pid,)).fetchall()
+            conn.execute("ALTER TABLE stock_requests ADD COLUMN product_id INTEGER DEFAULT 0")
+            conn.commit()
         except Exception:
-            rows = []
+            pass
+        name_q = str((product or {}).get('name') or '')
+        try:
+            rows = conn.execute("SELECT user_id FROM stock_requests WHERE "
+                                "(product_id=? OR (IFNULL(product_id,0)=0 AND product_hint=?)) "
+                                "AND COALESCE(status,'pending')='pending'",
+                                (pid, name_q)).fetchall()
+        except Exception:
+            try:
+                rows = conn.execute("SELECT user_id FROM stock_requests WHERE product_hint=? "
+                                    "AND COALESCE(status,'pending')='pending'", (name_q,)).fetchall()
+            except Exception:
+                rows = []
         try:
             conn.execute("UPDATE stock_requests SET status='done' WHERE product_id=? "
                          "AND COALESCE(status,'pending')='pending'", (pid,))
