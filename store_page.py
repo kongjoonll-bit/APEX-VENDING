@@ -2044,3 +2044,92 @@ def review_image(rid):
                          mimetype=row['image_type'] or 'image/jpeg', max_age=86400)
     except Exception:
         abort(404)
+
+
+@BP.route('/logs')
+def logs_page():
+    """구매로그 — 전체 구매 내역 (닉네임 마스킹)"""
+    try:
+        conn = db.get_conn()
+        rows = conn.execute(
+            "SELECT product_name, amount, created_at, IFNULL(source,'web') AS source, "
+            "       IFNULL(status,'') AS status, IFNULL(username,'') AS username "
+            "FROM orders ORDER BY id DESC LIMIT 1000").fetchall()
+        total = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM orders").fetchone()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[store] logs: {e}")
+        rows, total = [], (0, 0)
+
+    def _mask(name):
+        name = str(name or '').strip() or '익명'
+        if len(name) <= 2:
+            return name[0] + '*' * max(1, len(name) - 1)
+        return name[:2] + '*' * (len(name) - 2)
+
+    items = []
+    for r in rows:
+        d = dict(r)
+        try:
+            amt = int(d.get('amount') or 0)
+        except Exception:
+            amt = 0
+        items.append({
+            'product': d.get('product_name') or '상품',
+            'amount': f'{amt:,}',
+            'user': _mask(d.get('username')),
+            'at': str(d.get('created_at') or '')[:16],
+            'src': '웹' if str(d.get('source') or 'web') == 'web' else '봇',
+        })
+
+    rows_html = ''.join(
+        f'<div class="row"><span class="p">{i["product"]}</span>'
+        f'<span class="u">{i["user"]}</span>'
+        f'<span class="a">{i["amount"]}P</span>'
+        f'<span class="d">{i["at"]}</span>'
+        f'<span class="s">{i["src"]}</span></div>' for i in items) or '<div class="empty">아직 구매 내역이 없습니다.</div>'
+
+    html = ("""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>구매로그 · APEX 로블쿠키</title>
+<link rel="icon" href="/app-icon.png?s=192">
+<style>
+:root{--bg:#05070c;--card:#101724;--line:rgba(148,163,184,.16);--tx:#eaf1fb;--mut:#93a1b5;--gold:#f0c75e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 20% -10%,#122036,transparent),var(--bg);
+color:var(--tx);font-family:'Pretendard',system-ui,'Malgun Gothic',sans-serif;padding:28px 16px 60px}
+.wrap{max-width:960px;margin:0 auto}
+h1{font-size:24px;margin:0 0 6px;letter-spacing:-.4px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 18px}
+.stat{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.stat div{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:19px;color:var(--gold)}
+.stat span{font-size:11.5px;color:var(--mut)}
+.list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:grid;grid-template-columns:1fr 90px 90px 120px 46px;gap:8px;padding:12px 14px;
+border-bottom:1px solid var(--line);font-size:13px;align-items:center}
+.row:last-child{border-bottom:0}
+.row .p{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .u{color:var(--mut)}
+.row .a{color:#7ff0bb;font-weight:800;text-align:right}
+.row .d{color:var(--mut);font-size:11.5px;text-align:right}
+.row .s{color:var(--mut);font-size:11px;text-align:center}
+.empty{padding:24px;text-align:center;color:var(--mut)}
+.back{display:inline-block;margin-top:16px;color:var(--gold);text-decoration:none;font-weight:700;font-size:13px}
+@media(max-width:620px){.row{grid-template-columns:1fr 70px 80px}.row .d,.row .s{display:none}}
+</style></head><body><div class="wrap">
+<h1>구매로그</h1>
+<p class="sub">APEX 로블쿠키 실시간 구매 내역 · 최근 1,000건</p>
+<div class="stat">
+  <div><b>__TOTAL__건</b><span>전체 주문</span></div>
+  <div><b>__SUM__P</b><span>누적 거래액</span></div>
+  <div><b>__SHOWN__건</b><span>표시된 내역</span></div>
+</div>
+<div class="list">__ROWS__</div>
+<a class="back" href="/store">← 스토어로 돌아가기</a>
+</div></body></html>""")
+    html = (html.replace('__TOTAL__', f'{int(total[0] or 0):,}')
+                .replace('__SUM__', f'{int(total[1] or 0):,}')
+                .replace('__SHOWN__', f'{len(items):,}')
+                .replace('__ROWS__', rows_html))
+    return html
+    return html

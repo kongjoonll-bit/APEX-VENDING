@@ -3197,6 +3197,12 @@ def start_bot():
     if not token:
         logger.warning("Discord token not set. Bot will not start.")
         return
+    try:
+        if str(db.get_setting('bot_enabled', '0') or '0').strip().lower() not in ('1', 'true', 'on', 'yes'):
+            logger.info("[봇] bot_enabled=0 → 디스코드 봇 완전 정지 (사이트 전용 모드)")
+            return
+    except Exception:
+        return
 
     def _probe(wait_max=900):
         """로그인 전 게이트웨이 확인 — 429면 붙잡지 않고 대기"""
