@@ -3525,20 +3525,21 @@ async function uploadDb(btn){
 </script>
 
 <style id="layout-fix">
-html{overflow-x:hidden}
-body{overflow-x:hidden;max-width:100%;margin:0}
-.main{margin-left:260px!important;width:calc(100% - 260px)!important;max-width:none!important;
-  box-sizing:border-box!important;padding:24px 26px 40px!important}
+html,body{overflow-x:hidden;max-width:100%;margin:0}
+.main{margin-left:0!important;width:100%!important;max-width:none!important;
+  padding:24px 26px 40px 286px!important;box-sizing:border-box!important;overflow-x:hidden}
 .main>*{max-width:100%;min-width:0}
 .card,.grid,.row,.form-group{min-width:0;max-width:100%;box-sizing:border-box}
 .card{overflow:hidden}
 input,textarea,select,button{max-width:100%;box-sizing:border-box}
 .rl-row-edit{grid-template-columns:minmax(0,1fr) 68px 60px 60px 30px!important}
 .rl-row-edit input{width:100%!important;min-width:0}
-canvas,img,svg{max-width:100%}
 @media(max-width:820px){
-  .main{margin-left:0!important;width:100%!important;padding:14px!important}
+  .main{padding:14px!important}
 }
 </style>
+<script id="layout-fix-js">
+window.addEventListener('load', function(){ try{ window.scrollTo(0,0); }catch(e){} });
+</script>
 </body>
 </html>
