@@ -2188,3 +2188,47 @@ def stock_subscribe():
     except Exception as e:
         logger.warning(f"[STOCK] subscribe: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@BP.route('/stock/subscribed')
+def stock_subscribed():
+    """이 상품 입고 알림 신청 여부"""
+    me = _me()
+    if not me:
+        return jsonify({'subscribed': False})
+    try:
+        pid = int(request.args.get('pid') or 0)
+    except Exception:
+        return jsonify({'subscribed': False})
+    try:
+        conn = db.get_conn()
+        row = conn.execute(
+            "SELECT id FROM stock_requests WHERE user_id=? AND product_id=? "
+            "AND COALESCE(status,'pending')='pending'",
+            (str(me['user_id']), pid)).fetchone()
+        conn.close()
+        return jsonify({'subscribed': bool(row)})
+    except Exception:
+        return jsonify({'subscribed': False})
+
+
+@BP.route('/stock/unsubscribe', methods=['POST'])
+def stock_unsubscribe():
+    """입고 알림 신청 취소"""
+    me = _me()
+    if not me:
+        return jsonify({'success': False, 'error': 'login'}), 401
+    data = request.get_json(silent=True) or {}
+    try:
+        pid = int(data.get('product_id') or 0)
+    except Exception:
+        return jsonify({'success': False, 'error': 'bad'}), 400
+    try:
+        conn = db.get_conn()
+        conn.execute("UPDATE stock_requests SET status='cancel' WHERE user_id=? AND product_id=? "
+                     "AND COALESCE(status,'pending')='pending'", (str(me['user_id']), pid))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'message': '입고 알림을 껐습니다.'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
