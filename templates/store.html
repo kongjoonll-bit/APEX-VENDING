@@ -266,8 +266,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
-  <div class="nav-links"><a href="/store">상품</a><a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a><a href="/store/support">문의</a>
-    {% if me %}<a href="/store/cart">장바구니</a><a href="/store/me">내 정보</a>{% endif %}</div>
+  <div class="nav-links"><a href="/store">상품</a>{% if me %}<a href="/store/cart">장바구니</a>{% endif %}<a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a><a href="/store/support">문의</a>
+    {% if me %}<a href="/store/me">내 정보</a>{% endif %}</div>
   <div class="spacer"></div>
   {% if me %}
     <span class="chip"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><g fill="none"><path fill="currentColor" d="m16.73 3.33l-13.1.13l-1.58 1.96v3.62L5.5 7.55h14.35z" opacity=".2"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M1.9 13.88c0-2.65 0-3.98.68-4.9q.32-.43.74-.75c.93-.68 2.26-.68 4.91-.68h7.73c2.65 0 3.98 0 4.9.68q.43.32.75.74c.68.93.68 2.26.68 4.91s0 3.98-.68 4.9q-.32.43-.75.75c-.92.68-2.25.68-4.9.68H8.23c-2.65 0-3.98 0-4.9-.68a4 4 0 0 1-.75-.74c-.68-.93-.68-2.26-.68-4.91"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M1.9 12.07v-2.5c0-2.83 0-4.24.88-5.12s2.3-.88 5.12-.88h6.17c1.74 0 2.6 0 3.31.42s1.13 1.19 1.96 2.72l.58 1.06"/><path fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M18.44 13.88a.7.7 0 1 1-1.4 0a.7.7 0 0 1 1.4 0"/></g></svg><b>{{ fmt(me.balance) }}</b> P</span>
@@ -692,7 +692,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 .kp-att{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;cursor:pointer;flex:none;
   background:rgba(148,163,184,.1);color:#8fa0b4;font-size:15px;border:1px solid rgba(148,163,184,.16)}
 .kp-att:hover{color:#8ef0c9;border-color:rgba(58,214,165,.35)}
-.kp-att input{display:none}
+.kp-att{position:relative;overflow:hidden}
+.kp-att input{position:absolute!important;left:0;top:0;right:0;bottom:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
 .kp-compose textarea{flex:1;min-height:40px;max-height:110px;padding:10px 13px;border-radius:13px;
   background:rgba(20,27,38,.9);border:1px solid var(--line);color:#eef4fc;font-size:13px;
   font-family:inherit;resize:none;outline:none;line-height:1.5}
@@ -733,7 +734,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   {% if ticket.status == 'open' %}
   <form class="kp-compose" method="post" action="/store/support/{{ ticket.id }}/reply" enctype="multipart/form-data" id="kpForm">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label class="kp-att" title="이미지 첨부">＋<input type="file" name="image" accept="image/*" id="kpFile"></label>
+    <label class="kp-att" id="kpAttBtn" title="이미지 첨부 (최대 2MB)">＋<input type="file" name="image" accept="image/*" id="kpFile"></label>
+    <img id="kpThumb" alt="" style="display:none;width:34px;height:34px;border-radius:9px;object-fit:cover;border:1px solid rgba(148,163,184,.25)">
     <textarea name="body" placeholder="메시지를 입력하세요" required
       onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('kpForm').submit();}"></textarea>
     <button class="kp-send" type="submit" title="보내기">↑</button>
@@ -761,11 +763,25 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 <script>
 (function(){
   var m = document.getElementById('kpMsgs'); if(m) m.scrollTop = m.scrollHeight;
-  var f = document.getElementById('kpFile');
-  if(f) f.addEventListener('change', function(){
-    var n = document.getElementById('kpFileName');
-    n.textContent = (f.files && f.files[0]) ? '첨부: ' + f.files[0].name : '';
-  });
+  function bindFile(inpId, nameId, thumbId){
+    var f = document.getElementById(inpId); if(!f) return;
+    f.addEventListener('change', function(){
+      var n = nameId ? document.getElementById(nameId) : null;
+      var th = thumbId ? document.getElementById(thumbId) : null;
+      if(!f.files || !f.files[0]){ if(n) n.textContent=''; if(th) th.style.display='none'; return; }
+      var file = f.files[0];
+      if(file.size > 2*1024*1024){
+        alert('이미지는 2MB 이하만 첨부할 수 있습니다.\n(현재 ' + (file.size/1024/1024).toFixed(1) + 'MB)');
+        f.value = ''; if(n) n.textContent=''; if(th) th.style.display='none'; return;
+      }
+      if(n) n.textContent = '첨부됨: ' + file.name;
+      if(th){
+        try{ th.src = URL.createObjectURL(file); th.style.display='block'; }catch(e){}
+      }
+    });
+  }
+  bindFile('kpFile', 'kpFileName', 'kpThumb');
+  bindFile('kpFile2', null, 'kpThumb2');
 })();
 </script>
 
@@ -794,7 +810,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
     <input class="kp-in" name="subject" placeholder="제목" required maxlength="80" style="margin-bottom:8px">
     <textarea class="kp-ta" name="body" placeholder="문의 내용을 입력하세요" required></textarea>
     <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
-      <label class="kp-att">＋<input type="file" name="image" accept="image/*"></label>
+      <label class="kp-att" id="kpAttBtn2" title="이미지 첨부 (최대 2MB)">＋<input type="file" name="image" accept="image/*" id="kpFile2"></label>
+      <img id="kpThumb2" alt="" style="display:none;width:38px;height:38px;border-radius:10px;object-fit:cover;border:1px solid rgba(148,163,184,.25)">
       <span style="font-size:10.5px;color:#6b7a8e">이미지 1장 (2MB)</span>
       <button class="kp-send" style="margin-left:auto">↑</button>
     </div>

@@ -2233,6 +2233,11 @@ def api_admin_command():
             conn.commit()
             return jsonify({'success': True, 'message': '%s 님 차단 완료' % row['username']})
 
+        if cmd in ('명령어', '도움말', 'help', '?'):
+            return jsonify({'success': True, 'message':
+                            '/포인트 유저 1000 · /차감 유저 500 · /밴 유저 7 사유 · /해제 유저 · '
+                            '/공지 내용 · /할인 15 · /티켓 · /티켓삭제 번호 · /상태 · /만료정리'})
+
         if cmd in ('티켓', '문의'):
             rows = conn.execute(
                 "SELECT t.id, t.username, t.subject, t.status, "
