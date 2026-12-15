@@ -331,6 +331,16 @@ def _discord_link_off():
         return True
 
 
+
+def _admin_push(title, body):
+    """관리자 계정 앱푸시 (구매·후기 알림)"""
+    try:
+        import main as _m
+        _m._push_to_users(_m._admin_uids(), title, body)
+    except Exception as e:
+        logger.warning(f"[ADMIN-PUSH] {e}")
+
+
 def _me():
     uid = _uid()
     if not uid:
@@ -1162,6 +1172,10 @@ def do_buy(pid):
         })
     except Exception:
         pass
+    try:
+        _admin_push('구매 발생', '상품 #%s · %s개' % (pid, locals().get('qty', 1)))
+    except Exception:
+        pass
     return redirect(url_for('store.me_page', ok='buy'))
 
 
@@ -1713,6 +1727,10 @@ def cart_checkout():
 
     if not links:
         return redirect(url_for('store.cart_page', err=(fails[0] if fails else 'fail')))
+    try:
+        _admin_push('구매 발생', '상품 #%s · %s개' % (pid, locals().get('qty', 1)))
+    except Exception:
+        pass
     return redirect(url_for('store.me_page', ok='buy'))
 
 
@@ -1892,6 +1910,10 @@ def do_review():
                    int(pid) if str(pid).isdigit() else None, pname, rating, content[:800], image, itype))
         conn.commit()
         conn.close()
+        try:
+            _admin_push('새 후기 등록', '%s · %s · %s★' % (session.get('store_name') or 'user', pname, rating))
+        except Exception:
+            pass
     except Exception as ex:
         logger.warning(f"[store] review save: {ex}")
         return redirect(url_for('store.reviews_page', err='review'))

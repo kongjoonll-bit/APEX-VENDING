@@ -2112,33 +2112,33 @@ def api_push_all():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-def _web_report_loop():
-    """3분마다 쿠키검사·구매·후기·만료쿠키 요약을 관리자에게 푸시"""
-    time.sleep(120)
+def _cookie_expire_loop():
+    """3분마다 쿠키 유효성(검사시각) 점검 → 만료/무효 재고는 판매 제외 (알림 없음)"""
+    time.sleep(60)
     while True:
         try:
-            if str(db.get_setting('web_report_enabled', '0') or '0').lower() in ('1', 'true', 'on'):
+            if str(db.get_setting('cookie_autocheck_web', '1') or '1').lower() in ('1', 'true', 'on'):
+                try:
+                    age = int(db.cookie_max_age_minutes())
+                except Exception:
+                    age = 10
                 conn = db.get_conn()
                 try:
-                    buys = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM orders "
-                                        "WHERE datetime(created_at) >= datetime('now','-3 minutes')").fetchone()
-                    revs = conn.execute("SELECT COUNT(*) FROM store_reviews "
-                                        "WHERE datetime(created_at) >= datetime('now','-3 minutes')").fetchone()[0]
-                    inv = conn.execute("SELECT COUNT(*) FROM keys WHERE used=0 AND IFNULL(invalid,0)=1").fetchone()[0]
-                except Exception:
-                    buys, revs, inv = (0, 0), 0, 0
+                    conn.execute("UPDATE keys SET invalid=1 WHERE used=0 AND file_size>0 "
+                                 "AND cookie_checked_at IS NOT NULL "
+                                 "AND cookie_checked_at < datetime('now', ?)", ('-%d minutes' % age,))
+                    conn.commit()
+                except Exception as e:
+                    logger.warning(f"[COOKIE-CHECK] {e}")
                 conn.close()
-                body = ("3분 리포트 · 구매 %s건(%sP) · 후기 %s건 · 만료/무효 쿠키 %s개"
-                        % (buys[0], format(int(buys[1] or 0), ','), revs, inv))
-                _push_to_users(_admin_uids(), 'APEX 관리자 알림', body)
         except Exception as e:
-            logger.warning(f"[WEB-REPORT] {e}")
+            logger.warning(f"[COOKIE-CHECK] loop: {e}")
         time.sleep(180)
 
 
 try:
-    threading.Thread(target=_web_report_loop, daemon=True, name='web-report').start()
-    logger.info("[WEB-REPORT] 3분 리포트 루프 시작")
+    threading.Thread(target=_cookie_expire_loop, daemon=True, name='cookie-expire').start()
+    logger.info("[COOKIE-CHECK] 3분 쿠키 만료 점검 루프 시작")
 except Exception as _e:
     logger.warning(f"[WEB-REPORT] 시작 실패: {_e}")
 
