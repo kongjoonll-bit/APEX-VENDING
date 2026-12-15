@@ -2124,10 +2124,23 @@ def _cookie_expire_loop():
                     age = 10
                 conn = db.get_conn()
                 try:
+                    exp = conn.execute(
+                        "SELECT p.name AS name, COUNT(*) AS n FROM keys k "
+                        "JOIN products p ON p.id=k.product_id "
+                        "WHERE k.used=0 AND k.file_size>0 AND IFNULL(k.invalid,0)=0 "
+                        "AND k.cookie_checked_at IS NOT NULL "
+                        "AND k.cookie_checked_at < datetime('now', ?) "
+                        "GROUP BY p.name", ('-%d minutes' % age,)).fetchall()
                     conn.execute("UPDATE keys SET invalid=1 WHERE used=0 AND file_size>0 "
                                  "AND cookie_checked_at IS NOT NULL "
                                  "AND cookie_checked_at < datetime('now', ?)", ('-%d minutes' % age,))
                     conn.commit()
+                    if exp:
+                        msg = '만료된 쿠키: ' + ', '.join('%s %s개' % (r['name'], r['n']) for r in exp[:8])
+                        try:
+                            _push_to_users(_admin_uids(), '만료 쿠키 발생', msg)
+                        except Exception:
+                            pass
                 except Exception as e:
                     logger.warning(f"[COOKIE-CHECK] {e}")
                 conn.close()
