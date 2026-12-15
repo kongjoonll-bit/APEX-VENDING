@@ -58,6 +58,17 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
   .bell-mini{width:42px;height:42px;display:grid;place-items:center;padding:0;border-radius:12px}
   .bell-mini img{display:block;filter:invert(1) brightness(1.7);opacity:.9}
   .bell-mini:hover img{filter:invert(1) brightness(2)}
+.rl-wheel:after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:
+    radial-gradient(circle at 32% 20%,rgba(255,255,255,.22),rgba(255,255,255,0) 46%),
+    repeating-conic-gradient(from 0deg,rgba(255,255,255,.22) 0deg .5deg,transparent .5deg var(--seg));
+  -webkit-mask:radial-gradient(circle,transparent 40%,#000 41%);
+          mask:radial-gradient(circle,transparent 40%,#000 41%)}
+.rl-wheel:before{box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+.rl-hub{transition:transform .2s ease,box-shadow .2s ease}
+.rl-hub:hover{transform:scale(1.05);box-shadow:0 0 0 6px rgba(6,10,16,.9),0 0 28px rgba(58,214,165,.45)}
+.rl-result{animation:rlPop .45s cubic-bezier(.2,.9,.25,1)}
+@keyframes rlPop{from{transform:scale(.92);opacity:.2}to{transform:scale(1);opacity:1}}
 </style>
 <style id="di-icons">
   /* 디스코드 아이콘 */
@@ -694,8 +705,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 .rl-hub span{display:block;font-size:10px;color:#8d9bb0;font-weight:700;margin-top:2px}
 .rl-lab{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
 .rl-lab span{position:absolute;left:0;top:0;transform-origin:center;display:block;white-space:nowrap;
-  font-size:11.5px;font-weight:900;color:#08111b;letter-spacing:-.2px;
-  text-shadow:0 1px 0 rgba(255,255,255,.35)}
+  font-size:12px;font-weight:900;color:#fff;letter-spacing:-.2px;
+  text-shadow:0 1px 3px rgba(0,0,0,.65),0 0 10px rgba(0,0,0,.35)}
 .rl-card{background:linear-gradient(160deg,rgba(20,27,40,.7),rgba(9,13,20,.86));
   border:1px solid var(--line);border-radius:20px;padding:20px 22px;backdrop-filter:blur(12px)}
 .rl-card h3{margin:0 0 12px;font-size:15px;font-weight:900}
@@ -727,7 +738,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   <div class="rl-card">
     <div class="rl-stage">
       <div class="rl-pin"></div>
-      <div class="rl-wheel" id="rlWheel">
+      <div class="rl-wheel" id="rlWheel" style="--seg:{{ seg }}deg">
         {% for p in prizes %}
         <div class="rl-lab"><span style="transform:rotate({{ (loop.index0 * seg) + (seg / 2) }}deg) translateY(-118px) rotate(-{{ (loop.index0 * seg) + (seg / 2) }}deg)">{{ p.label }}</span></div>
         {% endfor %}

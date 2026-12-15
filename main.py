@@ -1930,6 +1930,89 @@ def api_roulette():
         return jsonify({'success': False, 'error': str(e)}), 400
 
 
+# ============ DB 다운로드 / 업로드 (봇 없이) ============
+@app.route('/api/db/download')
+@login_required
+def api_db_download():
+    """현재 DB 파일 다운로드"""
+    import gzip as _gz
+    from datetime import datetime as _dt
+    try:
+        raw = open(db.DB_PATH, 'rb').read()
+        name = 'apex-db-%s.db.gz' % _dt.utcnow().strftime('%Y%m%d-%H%M%S')
+        buf = io.BytesIO(_gz.compress(raw, 6))
+        resp = send_file(buf, mimetype='application/gzip', as_attachment=True, download_name=name)
+        return resp
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/db/upload', methods=['POST'])
+@login_required
+def api_db_upload():
+    """DB 파일(.db / .db.gz) 업로드 → 검증 후 즉시 적용"""
+    import gzip as _gz
+    import shutil as _sh
+    import sqlite3 as _sq
+    import tempfile as _tf
+    from datetime import datetime as _dt
+
+    f = request.files.get('dbfile')
+    if not f or not f.filename:
+        return jsonify({'success': False, 'error': 'DB 파일을 선택해 주세요.'}), 400
+    data = f.read(64 * 1024 * 1024 + 1)
+    if len(data) > 64 * 1024 * 1024:
+        return jsonify({'success': False, 'error': '64MB 이하만 업로드할 수 있습니다.'}), 400
+    if data[:2] == b'\x1f\x8b':
+        try:
+            data = _gz.decompress(data)
+        except Exception as e:
+            return jsonify({'success': False, 'error': 'gz 해제 실패: %s' % e}), 400
+    if data[:16] != b'SQLite format 3\x00':
+        return jsonify({'success': False, 'error': 'SQLite DB 파일이 아닙니다.'}), 400
+
+    tmp = _tf.NamedTemporaryFile(delete=False, suffix='.db')
+    tmp.write(data)
+    tmp.close()
+    try:
+        chk = _sq.connect(tmp.name)
+        res = chk.execute('PRAGMA integrity_check').fetchone()[0]
+        chk.close()
+        if str(res).lower() != 'ok':
+            return jsonify({'success': False, 'error': 'DB 손상 검사 실패: %s' % res}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': 'DB 열기 실패: %s' % e}), 400
+
+    try:
+        os.makedirs(os.path.join(os.path.dirname(db.DB_PATH), 'backups'), exist_ok=True)
+        stamp = _dt.utcnow().strftime('%Y%m%d-%H%M%S')
+        bak = os.path.join(os.path.dirname(db.DB_PATH), 'backups', 'before-upload-%s.db' % stamp)
+        _sh.copy2(db.DB_PATH, bak)
+        _sh.copy2(tmp.name, db.DB_PATH)
+        try:
+            db.init_db()
+        except Exception as e:
+            logger.warning(f"[DB-UPLOAD] init_db: {e}")
+        conn = db.get_conn()
+        try:
+            orders = conn.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+            users = conn.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+        except Exception:
+            orders, users = -1, -1
+        conn.close()
+        logger.info(f"[DB-UPLOAD] 적용 완료 · 주문 {orders} · 유저 {users} · 백업 {os.path.basename(bak)}")
+        return jsonify({'success': True, 'orders': int(orders), 'users': int(users),
+                        'backup': os.path.basename(bak),
+                        'message': 'DB 적용 완료 (주문 %s · 유저 %s)' % (orders, users)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except Exception:
+            pass
+
+
 # ============ 쿠폰 관리 ============
 @app.route('/api/coupons', methods=['GET'])
 @login_required

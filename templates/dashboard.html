@@ -2984,16 +2984,33 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                     <label>1회 도전 조건 (오늘 구매 금액 · P)</label>
                     <input id="rlMin" type="number" min="0" value="5000">
                 </div>
-                <div class="form-group">
-                    <label>당첨 항목 (한 줄에 하나 · label|points|chance|shown)</label>
-                    <textarea id="rlPrizes" rows="7" style="font-family:ui-monospace,Consolas,monospace;font-size:12px"></textarea>
-                    <small style="display:block;margin-top:6px;opacity:.65;font-size:11.5px;line-height:1.7">
-                        chance = <b>실제</b> 당첨 확률(%), shown = 화면에 <b>표시</b>되는 확률(%)<br>
-                        예: <code>+50P|50|30|35</code> → 실제 30%지만 35%로 표시
-                    </small>
+                <label style="font-weight:800;font-size:12.5px;margin-bottom:6px;display:block">당첨 항목 · 확률</label>
+                <div id="rlRows" style="display:grid;gap:8px;margin-bottom:8px"></div>
+                <div style="display:flex;gap:8px;margin-bottom:14px">
+                    <button class="btn btn-secondary" onclick="rlAddRow()" style="height:36px;font-size:12px">+ 항목 추가</button>
+                    <span style="font-size:11.5px;opacity:.6;align-self:center">실제% = 당첨 확률 · 표시% = 화면 노출</span>
                 </div>
                 <button class="btn btn-primary" onclick="saveRoulette(this)"><i class="fas fa-save"></i> 저장</button>
                 <div id="rlMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
+
+            <div class="card">
+                <h3><i class="fas fa-database"></i> DB 백업 / 복원</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.7">
+                    봇 없이 <b>DB 파일을 직접 내려받고 올려서 즉시 적용</b>할 수 있습니다.
+                    업로드 시 기존 DB는 자동 백업됩니다.
+                </p>
+                <a class="btn btn-secondary" href="/api/db/download" style="margin-bottom:14px">
+                    <i class="fas fa-download"></i> 현재 DB 다운로드
+                </a>
+                <div class="form-group">
+                    <label>DB 업로드 (.db / .db.gz)</label>
+                    <input type="file" id="dbFile" accept=".db,.gz,application/gzip,application/octet-stream"
+                           style="font-size:12.5px">
+                </div>
+                <button class="btn btn-primary" onclick="uploadDb(this)"><i class="fas fa-upload"></i> DB 적용</button>
+                <div id="dbMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
 
 <style id="settings-split-css">
@@ -3423,25 +3440,57 @@ async function resetAppIcon(){
 </script>
 
 <script id="roulette-js">
-function rlRender(){
+var RL_DATA = [];
+function rlRowHtml(p, i){
+  return '<div class="rl-row-edit" data-i="' + i + '" style="display:grid;grid-template-columns:1fr 74px 66px 66px 32px;gap:6px;align-items:center">'
+    + '<input class="rl-l" placeholder="+50P" value="' + (p.label||'') + '" style="height:34px;font-size:12px">'
+    + '<input class="rl-p" type="number" placeholder="P" value="' + (p.points||0) + '" style="height:34px;font-size:12px">'
+    + '<input class="rl-c" type="number" step="0.1" placeholder="실제%" value="' + (p.chance||0) + '" style="height:34px;font-size:12px">'
+    + '<input class="rl-s" type="number" step="0.1" placeholder="표시%" value="' + (p.shown==null?p.chance:p.shown) + '" style="height:34px;font-size:12px">'
+    + '<button class="btn btn-secondary" style="height:34px;padding:0;font-size:12px" onclick="rlDelRow(this)">−</button>'
+    + '</div>';
+}
+function rlRenderRows(){
+  var box = document.getElementById('rlRows');
+  box.innerHTML = RL_DATA.map(rlRowHtml).join('');
+}
+function rlReadRows(){
+  var out = [];
+  document.querySelectorAll('#rlRows .rl-row-edit').forEach(function(r){
+    var label = r.querySelector('.rl-l').value.trim();
+    if(!label) return;
+    out.push({label: label,
+              points: Number(r.querySelector('.rl-p').value || 0),
+              chance: Number(r.querySelector('.rl-c').value || 0),
+              shown: Number(r.querySelector('.rl-s').value || 0)});
+  });
+  return out;
+}
+function rlAddRow(){
+  RL_DATA = rlReadRows();
+  RL_DATA.push({label:'+100P', points:100, chance:10, shown:12});
+  rlRenderRows();
+}
+function rlDelRow(btn){
+  var row = btn.closest('.rl-row-edit');
+  RL_DATA = rlReadRows().filter(function(_, i){ return i !== Number(row.dataset.i); });
+  rlRenderRows();
+}
+function rlLoad(){
   return fetch('/api/roulette', {credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
     document.getElementById('rlOn').checked = String(j.enabled) === '1';
     document.getElementById('rlMin').value = j.min_spend || 5000;
-    document.getElementById('rlPrizes').value = (j.prizes||[]).map(function(p){
-      return p.label + '|' + (p.points||0) + '|' + (p.chance||0) + '|' + (p.shown==null?p.chance:p.shown);
-    }).join('\n');
+    RL_DATA = (j.prizes || []).slice();
+    if(!RL_DATA.length) RL_DATA = [{label:'+50P',points:50,chance:30,shown:35},{label:'꽝',points:0,chance:20,shown:5}];
+    rlRenderRows();
   });
 }
 async function saveRoulette(btn){
   var box = document.getElementById('rlMsg');
-  var lines = document.getElementById('rlPrizes').value.split('\n');
-  var prizes = [];
-  for (var i=0;i<lines.length;i++){
-    var t = lines[i].trim(); if(!t) continue;
-    var a = t.split('|');
-    prizes.push({label:(a[0]||'꽝').trim(), points:Number(a[1]||0), chance:Number(a[2]||0),
-                 shown:Number(a[3]||a[2]||0)});
-  }
+  var prizes = rlReadRows();
+  var sum = prizes.reduce(function(a,p){ return a + (p.chance||0); }, 0);
+  if(prizes.length < 2){ box.textContent = '항목은 2개 이상 필요합니다.'; return; }
+  if(sum <= 0){ box.textContent = '실제 확률 합이 0입니다.'; return; }
   var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
   try{
     var r = await fetch('/api/roulette', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -3450,11 +3499,29 @@ async function saveRoulette(btn){
         min_spend: Number(document.getElementById('rlMin').value || 0),
         prizes: prizes})});
     var j = await r.json();
-    box.textContent = j.success ? '저장 완료' : ('실패: ' + (j.error || r.status));
+    box.textContent = j.success ? ('저장 완료 (실제 확률 합 ' + sum.toFixed(1) + '%)') : ('실패: ' + (j.error || r.status));
   }catch(e){ box.textContent = '요청 실패: ' + e; }
   btn.disabled = false; btn.textContent = old;
 }
-document.addEventListener('DOMContentLoaded', function(){ if(document.getElementById('rlPrizes')) rlRender().catch(function(){}); });
+document.addEventListener('DOMContentLoaded', function(){ if(document.getElementById('rlRows')) rlLoad().catch(function(){}); });
+</script>
+
+<script id="db-js">
+async function uploadDb(btn){
+  var inp = document.getElementById('dbFile');
+  var box = document.getElementById('dbMsg');
+  if(!inp.files || !inp.files[0]){ box.textContent = 'DB 파일을 선택해 주세요.'; return; }
+  if(!confirm('현재 DB를 덮어씁니다. 계속할까요?\n(기존 DB는 자동 백업됩니다)')) return;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '적용 중...';
+  var fd = new FormData(); fd.append('dbfile', inp.files[0]);
+  try{
+    var r = await fetch('/api/db/upload', {method:'POST', credentials:'same-origin', body: fd});
+    var j = await r.json();
+    box.textContent = j.success ? ('✅ ' + (j.message || '적용 완료') + ' · 백업: ' + (j.backup || '-'))
+                                : ('❌ ' + (j.error || r.status));
+  }catch(e){ box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
 </script>
 </body>
 </html>
