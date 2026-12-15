@@ -2048,7 +2048,7 @@ def review_image(rid):
 
 @BP.route('/logs')
 def logs_page():
-    """구매로그 — 전체 구매 내역 (프리미엄 타임라인)"""
+    """구매로그 — 스토어 레이아웃 안에서 표시 (타임라인 카드)"""
     try:
         conn = db.get_conn()
         rows = conn.execute(
@@ -2076,108 +2076,18 @@ def logs_page():
         src = '웹' if str(d.get('source') or 'web') == 'web' else '봇'
         stamp = str(d.get('created_at') or '')
         cards.append(
-            '<div class="pl-item" style="animation-delay:%dms"><div class="pl-dot"></div>'
-            '<div class="pl-card"><div class="pl-top">'
-            '<div class="pl-name">%s</div><div class="pl-amt">%s<span>P</span></div></div>'
-            '<div class="pl-meta"><span class="pl-user">%s</span><span class="pl-sep"></span>'
-            '<span>%s</span><span class="pl-badge">%s</span></div></div></div>'
-            % (min(idx * 10, 560), (d.get('product_name') or '상품'),
+            '<div class="lg-item" style="animation-delay:%dms"><div class="lg-dot"></div>'
+            '<div class="lg-card"><div class="lg-top">'
+            '<div class="lg-name">%s</div><div class="lg-amt">%s<span>P</span></div></div>'
+            '<div class="lg-meta"><span class="lg-user">%s</span><span class="lg-sep"></span>'
+            '<span>%s</span><span class="lg-badge">%s</span></div></div></div>'
+            % (min(idx * 8, 500), (d.get('product_name') or '상품'),
                f'{amt:,}', _mask(d.get('username')), stamp[:16], src))
-    cards_html = ''.join(cards) or '<div class="pl-empty">아직 구매 내역이 없습니다.</div>'
-    html = PAGE_HTML
-    html = html.replace('__SHOWN__', f'{len(cards):,}').replace('__ROWS__', cards_html)
-    return html
 
-
-PAGE_HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>구매로그 · APEX 로블쿠키</title>
-<link rel="icon" href="/app-icon.png?s=192">
-<style>
-*{box-sizing:border-box}
-:root{--bg:#04060b;--tx:#eef4ff;--mut:#94a3b8;--line:rgba(148,163,184,.13);--gold:#f0c75e;
---mint:#3ad6a5;--violet:#8b5cf6}
-html,body{margin:0}
-body{background:
- radial-gradient(1200px 600px at 12% -12%,rgba(139,92,246,.22),transparent 62%),
- radial-gradient(1000px 520px at 92% 4%,rgba(58,214,165,.16),transparent 60%),
- var(--bg);
- color:var(--tx);font-family:'Pretendard',system-ui,'Malgun Gothic',sans-serif;
- min-height:100vh;padding:0 20px 90px}
-.wrap{max-width:1080px;margin:0 auto}
-.hero{position:relative;padding:64px 0 44px;text-align:center;overflow:hidden}
-.hero:before{content:'';position:absolute;inset:-40% -20% auto;height:520px;
- background:radial-gradient(circle at 50% 30%,rgba(240,199,94,.16),transparent 62%);pointer-events:none}
-.logo{width:64px;height:64px;margin:0 auto 18px;border-radius:20px;display:grid;place-items:center;
- font-size:28px;font-weight:900;color:#03271c;
- background:linear-gradient(135deg,#3ad6a5,#22d3ee);
- box-shadow:0 18px 46px rgba(58,214,165,.32),inset 0 1px 0 rgba(255,255,255,.4)}
-.eyebrow{font-size:11.5px;letter-spacing:.42em;color:var(--gold);font-weight:800;margin-bottom:12px}
-h1{margin:0;font-size:clamp(34px,6vw,58px);font-weight:900;letter-spacing:-2px;
- background:linear-gradient(180deg,#ffffff,#a8b6cc);-webkit-background-clip:text;background-clip:text;
- color:transparent}
-.sub{margin:16px auto 0;max-width:560px;color:var(--mut);font-size:14px;line-height:1.8}
-.chip{display:inline-flex;align-items:center;gap:8px;margin-top:22px;padding:9px 18px;border-radius:999px;
- border:1px solid rgba(240,199,94,.3);background:rgba(240,199,94,.09);color:#f7e2ab;
- font-size:12.5px;font-weight:800}
-.chip i{width:7px;height:7px;border-radius:50%;background:var(--gold);
- box-shadow:0 0 12px var(--gold);display:block}
-.rail{position:relative;margin-top:10px;padding-left:34px}
-.rail:before{content:'';position:absolute;left:11px;top:8px;bottom:8px;width:2px;border-radius:2px;
- background:linear-gradient(180deg,rgba(58,214,165,.7),rgba(139,92,246,.5) 55%,transparent)}
-.pl-item{position:relative;margin-bottom:16px;opacity:0;transform:translateY(14px);
- animation:plIn .55s cubic-bezier(.2,.8,.25,1) forwards}
-@keyframes plIn{to{opacity:1;transform:none}}
-.pl-dot{position:absolute;left:-29px;top:26px;width:12px;height:12px;border-radius:50%;
- background:#0a0f18;border:2px solid var(--mint);
- box-shadow:0 0 0 4px rgba(58,214,165,.12),0 0 16px rgba(58,214,165,.5)}
-.pl-card{position:relative;padding:22px 26px;border-radius:22px;overflow:hidden;
- background:linear-gradient(160deg,rgba(20,27,40,.92),rgba(9,13,20,.96));
- border:1px solid var(--line);backdrop-filter:blur(14px);
- transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease}
-.pl-card:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
- background:linear-gradient(180deg,var(--mint),var(--violet));opacity:.85}
-.pl-card:hover{transform:translateY(-3px);border-color:rgba(58,214,165,.34);
- box-shadow:0 22px 54px rgba(0,0,0,.5),0 0 0 1px rgba(58,214,165,.12)}
-.pl-top{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
-.pl-name{font-size:17px;font-weight:800;letter-spacing:-.3px;line-height:1.4}
-.pl-amt{font-size:21px;font-weight:900;color:var(--gold);white-space:nowrap;
- text-shadow:0 0 26px rgba(240,199,94,.28)}
-.pl-amt span{font-size:12px;font-weight:800;margin-left:3px;color:#c9a850}
-.pl-meta{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px;
- color:var(--mut);flex-wrap:wrap}
-.pl-user{color:#c8d6ea;font-weight:700}
-.pl-sep{width:1px;height:11px;background:var(--line)}
-.pl-badge{margin-left:auto;padding:4px 11px;border-radius:999px;font-size:10.5px;font-weight:800;
- color:#8ff0c7;background:rgba(58,214,165,.1);border:1px solid rgba(58,214,165,.24)}
-.pl-empty{padding:70px 20px;text-align:center;color:var(--mut);
- border:1px dashed var(--line);border-radius:22px}
-.foot{display:flex;justify-content:center;margin-top:38px}
-.back{display:inline-flex;align-items:center;gap:9px;padding:14px 30px;border-radius:999px;
- color:#04121a;font-weight:900;font-size:13.5px;text-decoration:none;
- background:linear-gradient(135deg,#3ad6a5,#22d3ee);
- box-shadow:0 16px 40px rgba(58,214,165,.28);transition:transform .2s ease,box-shadow .2s ease}
-.back:hover{transform:translateY(-2px);box-shadow:0 22px 52px rgba(58,214,165,.36)}
-@media(max-width:640px){
- body{padding:0 14px 60px}
- .hero{padding:44px 0 30px}
- .rail{padding-left:24px}
- .rail:before{left:7px}
- .pl-dot{left:-21px;top:22px;width:9px;height:9px}
- .pl-card{padding:18px;border-radius:18px}
- .pl-name{font-size:15px}
- .pl-amt{font-size:18px}
- .pl-meta{font-size:11px;gap:8px}
-}
-
-</style></head><body><div class="wrap">
-  <header class="hero">
-    <div class="logo">A</div>
-    <div class="eyebrow">PURCHASE LOG</div>
-    <h1>구매로그</h1>
-    <p class="sub">APEX 로블쿠키에서 진행된 실제 구매 내역입니다.<br>모든 거래는 자동 배송으로 처리됩니다.</p>
-    <div class="chip"><i></i><span>최근 거래 __SHOWN__건</span></div>
-  </header>
-  <section class="rail">__ROWS__</section>
-  <div class="foot"><a class="back" href="/store">← 스토어로 돌아가기</a></div>
-</div></body></html>"""
+    logs_html = ''.join(cards) or '<div class="lg-empty">아직 구매 내역이 없습니다.</div>'
+    return render_template_string(
+        TEMPLATE, page='logs', me=_me(), products=[], cats=[], rate=0, reviews=[],
+        fmt=_fmt, csrf=_csrf(), base=_base_url(), err=None, ok=None,
+        is_admin=_is_admin_session(), orders=[], deliveries=[], charges=[],
+        logs_html=logs_html, logs_count=len(cards),
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
