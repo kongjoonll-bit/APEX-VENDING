@@ -3013,6 +3013,54 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                 <div id="dbMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
 
+
+            <div class="card">
+                <h3><i class="fas fa-tags"></i> 전체 상품 할인</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    모든 상품에 동일한 할인율(%)을 한 번에 적용합니다. 0 입력 시 할인 해제.
+                </p>
+                <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+                    <div class="form-group" style="flex:1;min-width:120px;margin:0">
+                        <label>할인율 (%)</label>
+                        <input id="dscAll" type="number" min="0" max="90" value="10">
+                    </div>
+                    <button class="btn btn-primary" onclick="applyAllDiscount(this)">적용</button>
+                    <button class="btn btn-secondary" onclick="document.getElementById('dscAll').value=0;applyAllDiscount(this)">해제</button>
+                </div>
+                <div id="dscMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
+            <div class="card">
+                <h3><i class="fas fa-paper-plane"></i> 전체 유저 푸시 발송</h3>
+                <p style="font-size:12.5px;opacity:.7;margin:0 0 12px;line-height:1.6">
+                    앱/브라우저 알림을 허용한 전체 유저에게 <b>푸시 알림</b>을 보냅니다.
+                </p>
+                <div class="form-group">
+                    <label>제목</label>
+                    <input id="pusTitle" value="Apex로블쿠키" maxlength="60">
+                </div>
+                <div class="form-group">
+                    <label>내용</label>
+                    <textarea id="pusBody" rows="3" placeholder="예: 오늘 밤 12시까지 전 상품 15% 할인!"></textarea>
+                </div>
+                <button class="btn btn-primary" onclick="sendPushAll(this)"><i class="fas fa-bullhorn"></i> 발송</button>
+                <div id="pusMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
+            <div class="card">
+                <h3><i class="fas fa-clock"></i> 3분 관리자 리포트</h3>
+                <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin-bottom:10px">
+                    <input type="checkbox" id="wrOn" style="width:18px;height:18px"
+                           {% if settings.get('web_report_enabled','0') in ('1','true','on') %}checked{% endif %}>
+                    <span>3분마다 쿠키검사 · 구매 · 후기 · 만료쿠키 알림 (관리자 전용)</span>
+                </label>
+                <small style="display:block;opacity:.65;font-size:11.5px;line-height:1.7;margin-bottom:10px">
+                    관리자 계정(kongqn0423)의 앱 푸시로만 발송됩니다. 다른 유저에게는 가지 않습니다.
+                </small>
+                <button class="btn btn-primary" onclick="saveWebReport(this)">저장</button>
+                <div id="wrMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
 <style id="settings-split-css">
   .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
     border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
@@ -3543,6 +3591,47 @@ input,textarea,select,button{max-width:100%;box-sizing:border-box}
 </style>
 <script id="layout-fix-js">
 window.addEventListener('load', function(){ try{ window.scrollTo(0,0); }catch(e){} });
+</script>
+
+<script id="bulk-js">
+async function applyAllDiscount(btn){
+  var box = document.getElementById('dscMsg');
+  var pct = Number(document.getElementById('dscAll').value || 0);
+  if(!confirm('전체 상품에 ' + pct + '% 할인을 적용할까요?')) return;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '적용 중...';
+  try{
+    var r = await fetch('/api/discount-all', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({percent: pct})});
+    var j = await r.json();
+    box.textContent = j.success ? ('✅ ' + j.message) : ('❌ ' + (j.error || r.status));
+  }catch(e){ box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+async function sendPushAll(btn){
+  var box = document.getElementById('pusMsg');
+  var body = document.getElementById('pusBody').value.trim();
+  if(!body){ box.textContent = '내용을 입력해 주세요.'; return; }
+  if(!confirm('전체 푸시를 발송할까요? 되돌릴 수 없습니다.')) return;
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '발송 중...';
+  try{
+    var r = await fetch('/api/push-all', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({title: document.getElementById('pusTitle').value.trim() || 'Apex로블쿠키', body: body})});
+    var j = await r.json();
+    box.textContent = j.success ? ('✅ ' + j.message) : ('❌ ' + (j.error || r.status));
+  }catch(e){ box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+async function saveWebReport(btn){
+  var box = document.getElementById('wrMsg');
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+  try{
+    var r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({web_report_enabled: document.getElementById('wrOn').checked ? '1' : '0'})});
+    var j = await r.json();
+    box.textContent = j.success ? '저장 완료' : ('실패: ' + (j.error || r.status));
+  }catch(e){ box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
 </script>
 </body>
 </html>

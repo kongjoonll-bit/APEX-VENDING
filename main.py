@@ -2013,6 +2013,136 @@ def api_db_upload():
             pass
 
 
+# ============ 전체 할인 / 전체 푸시 / 3분 리포트 ============
+def _push_to_users(uids, title, body, url=None):
+    """지정 유저들의 웹푸시 구독으로 발송"""
+    try:
+        import json as _json
+        import store_page as _sp
+        pub, priv = _sp._ensure_vapid()
+        if not pub or not priv:
+            return 0
+        from pywebpush import webpush
+        uids = [str(u) for u in uids if str(u).strip()]
+        if not uids:
+            return 0
+        conn = db.get_conn()
+        qs = ",".join("?" * len(uids))
+        subs = conn.execute("SELECT endpoint, data FROM push_subs WHERE user_id IN (%s)" % qs,
+                            tuple(uids)).fetchall()
+        conn.close()
+        base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
+        payload = _json.dumps({'title': title, 'body': body, 'url': url or (base + '/store/')},
+                              ensure_ascii=False)
+        sent = 0
+        for sub in subs:
+            try:
+                webpush(subscription_info=_json.loads(sub['data']), data=payload,
+                        vapid_private_key=priv,
+                        vapid_claims={'sub': 'mailto:admin@apex-cookie.shop'}, timeout=10)
+                sent += 1
+            except Exception:
+                pass
+        return sent
+    except Exception as e:
+        logger.warning(f"[PUSH] {e}")
+        return 0
+
+
+def _admin_uids():
+    """관리자(kongqn0423) 스토어 계정 user_id 후보"""
+    out = []
+    try:
+        uname = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423')
+        conn = db.get_conn()
+        row = conn.execute("SELECT discord_id, verified FROM store_accounts WHERE lower(username)=lower(?)",
+                           (uname,)).fetchone()
+        conn.close()
+        if row:
+            did = str(row['discord_id'] or '')
+            if did.isdigit() and int(row['verified'] or 0) == 1:
+                out.append(did)
+        out.append('web:%s' % uname.lower())
+    except Exception:
+        pass
+    return out
+
+
+@app.route('/api/discount-all', methods=['POST'])
+@login_required
+def api_discount_all():
+    """전체 상품 일괄 할인 (%)"""
+    data = request.get_json(silent=True) or {}
+    try:
+        pct = int(data.get('percent') or 0)
+    except Exception:
+        pct = 0
+    if pct < 0 or pct > 90:
+        return jsonify({'success': False, 'error': '0~90 사이로 입력해 주세요.'}), 400
+    try:
+        conn = db.get_conn()
+        conn.execute("UPDATE products SET discount=?", (pct,))
+        conn.commit()
+        n = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+        conn.close()
+        _admin_alert("전체 상품 할인 %d%% 적용 (%d개)" % (pct, n), webhook_event='discount_all')
+        return jsonify({'success': True, 'count': int(n),
+                        'message': '%d개 상품에 %d%% 할인 적용' % (n, pct)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/push-all', methods=['POST'])
+@login_required
+def api_push_all():
+    """전체 유저에게 푸시 알림 발송"""
+    data = request.get_json(silent=True) or {}
+    title = str(data.get('title') or 'Apex로블쿠키')[:60]
+    body = str(data.get('body') or '').strip()
+    if not body:
+        return jsonify({'success': False, 'error': '내용을 입력해 주세요.'}), 400
+    try:
+        conn = db.get_conn()
+        uids = [r[0] for r in conn.execute("SELECT DISTINCT user_id FROM push_subs").fetchall()]
+        conn.close()
+        sent = _push_to_users(uids, title, body)
+        return jsonify({'success': True, 'sent': sent,
+                        'message': '푸시 %d명 발송 (구독자 %d명)' % (sent, len(uids))})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _web_report_loop():
+    """3분마다 쿠키검사·구매·후기·만료쿠키 요약을 관리자에게 푸시"""
+    time.sleep(120)
+    while True:
+        try:
+            if str(db.get_setting('web_report_enabled', '0') or '0').lower() in ('1', 'true', 'on'):
+                conn = db.get_conn()
+                try:
+                    buys = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM orders "
+                                        "WHERE datetime(created_at) >= datetime('now','-3 minutes')").fetchone()
+                    revs = conn.execute("SELECT COUNT(*) FROM store_reviews "
+                                        "WHERE datetime(created_at) >= datetime('now','-3 minutes')").fetchone()[0]
+                    inv = conn.execute("SELECT COUNT(*) FROM keys WHERE used=0 AND IFNULL(invalid,0)=1").fetchone()[0]
+                except Exception:
+                    buys, revs, inv = (0, 0), 0, 0
+                conn.close()
+                body = ("3분 리포트 · 구매 %s건(%sP) · 후기 %s건 · 만료/무효 쿠키 %s개"
+                        % (buys[0], format(int(buys[1] or 0), ','), revs, inv))
+                _push_to_users(_admin_uids(), 'APEX 관리자 알림', body)
+        except Exception as e:
+            logger.warning(f"[WEB-REPORT] {e}")
+        time.sleep(180)
+
+
+try:
+    threading.Thread(target=_web_report_loop, daemon=True, name='web-report').start()
+    logger.info("[WEB-REPORT] 3분 리포트 루프 시작")
+except Exception as _e:
+    logger.warning(f"[WEB-REPORT] 시작 실패: {_e}")
+
+
 # ============ 쿠폰 관리 ============
 @app.route('/api/coupons', methods=['GET'])
 @login_required
