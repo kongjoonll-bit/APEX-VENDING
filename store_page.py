@@ -2306,8 +2306,8 @@ def roulette_page():
                                           'enabled': True, 'eligible': False}
     prizes = _roulette_cfg()
     seg = 360.0 / max(1, len(prizes))
-    cols = ['#3ad6a5', '#22d3ee', '#8b5cf6', '#f0c75e', '#ef8f5f', '#5f8fef',
-            '#e05f8f', '#5fe0c0']
+    cols = ['#14b86a', '#0aa2e0', '#7c3aed', '#f0a300', '#e2452f', '#0f8f8a',
+            '#d63384', '#2563eb']
     stops = []
     for i in range(len(prizes)):
         c = cols[i % len(cols)]
