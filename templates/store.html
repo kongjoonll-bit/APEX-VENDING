@@ -2412,6 +2412,7 @@ h2::after{
 
 <script id="push-js">
 async function apexEnablePush(){
+  window._apexPushOk = false;
   try{
     if(!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
     var reg = await navigator.serviceWorker.register('/static/sw.js');
@@ -2427,6 +2428,7 @@ async function apexEnablePush(){
     if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: arr});
     await fetch('/store/push/subscribe', {method:'POST', headers:{'Content-Type':'application/json'},
       credentials:'same-origin', body: JSON.stringify(sub)});
+    window._apexPushOk = true;
     return true;
   }catch(e){ return false; }
 }
@@ -2440,6 +2442,59 @@ function apexBellRender(on){
   b.style.borderColor = on ? 'rgba(240,199,94,.45)' : '';
   b.style.background = on ? 'rgba(240,199,94,.12)' : '';
 }
+
+function apexNotifyHelp(reason){
+  var old = document.getElementById('nxHelp');
+  if(old) old.remove();
+  var denied = (typeof Notification !== 'undefined') && Notification.permission === 'denied';
+  var html = ''
+    + '<div style="position:fixed;inset:0;z-index:99999;background:rgba(3,6,12,.72);backdrop-filter:blur(6px);'
+    + 'display:flex;align-items:center;justify-content:center;padding:18px" onclick="if(event.target===this)this.remove()">'
+    + '<div style="width:min(430px,100%);background:linear-gradient(160deg,#131a27,#0a0f17);border:1px solid rgba(148,163,184,.22);'
+    + 'border-radius:20px;padding:22px 22px 18px;box-shadow:0 30px 70px rgba(0,0,0,.6)">'
+    + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">'
+    + '<img src="/static/icons/bell-on.svg" width="20" height="20" style="filter:invert(1) brightness(1.7)">'
+    + '<b style="font-size:16px;color:#eef4ff">알림 권한을 켜주세요</b></div>'
+    + '<p style="margin:0 0 12px;font-size:12.8px;line-height:1.75;color:#9fb0c6">'
+    + (denied
+        ? '브라우저에서 이 사이트의 알림이 <b style="color:#ffb4b4">차단</b>되어 있습니다. 아래 방법으로 허용해 주세요.'
+        : '알림을 받으려면 브라우저 알림을 <b style="color:#7ff0bb">허용</b>해야 합니다.')
+    + '</p>'
+    + '<div style="background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);border-radius:14px;padding:13px 15px;'
+    + 'font-size:12.3px;line-height:1.85;color:#c8d6ea">'
+    + '<b style="color:#f0c75e">PC 크롬</b><br>'
+    + '1. 주소창 왼쪽 <b>자물쇠 아이콘</b> 클릭<br>'
+    + '2. <b>알림</b> → <b>허용</b> 선택<br>'
+    + '3. 페이지 새로고침 후 다시 🔔 누르기'
+    + '<div style="height:10px"></div>'
+    + '<b style="color:#f0c75e">모바일 크롬</b><br>'
+    + '1. 우측 상단 <b>⋮</b> → <b>설정</b><br>'
+    + '2. <b>사이트 설정</b> → <b>알림</b> → 이 사이트 찾기<br>'
+    + '3. <b>허용</b>으로 변경'
+    + '<div style="height:10px"></div>'
+    + '<b style="color:#f0c75e">아이폰(사파리)</b><br>'
+    + '1. <b>설정</b> 앱 → <b>알림</b> → <b>Safari</b><br>'
+    + '2. <b>허용</b> 켜기'
+    + '</div>'
+    + '<div style="display:flex;gap:8px;margin-top:14px">'
+    + '<button onclick="apexNotifyRetry(this)" style="flex:1;height:42px;border:0;border-radius:12px;cursor:pointer;'
+    + 'font-weight:900;font-size:13px;background:linear-gradient(135deg,#3ad6a5,#22d3ee);color:#04121a">다시 시도</button>'
+    + '<button onclick="document.getElementById(\'nxHelp\').remove()" style="width:96px;height:42px;border-radius:12px;'
+    + 'cursor:pointer;font-weight:800;font-size:13px;background:rgba(148,163,184,.12);color:#cfd8e6;'
+    + 'border:1px solid rgba(148,163,184,.2)">닫기</button>'
+    + '</div></div></div>';
+  var d = document.createElement('div');
+  d.id = 'nxHelp';
+  d.innerHTML = html;
+  document.body.appendChild(d);
+}
+async function apexNotifyRetry(btn){
+  btn.disabled = true; btn.textContent = '확인 중...';
+  var ok = await apexEnablePush();
+  if(ok){ document.getElementById('nxHelp').remove(); if(typeof toast==='function') toast('알림이 켜졌습니다!', false); }
+  else { btn.disabled = false; btn.textContent = '다시 시도'; }
+}
+
 async function apexBellRefresh(){
   var pid = document.getElementById('pdPid') ? document.getElementById('pdPid').value : '';
   if(!pid){ apexBellRender(false); return; }
@@ -2473,6 +2528,7 @@ document.addEventListener('DOMContentLoaded', function(){
         var j2 = await r2.json();
         if(j2.success){ apexBellRender(true); }
         if(typeof toast==='function') toast(j2.message || (j2.success?'입고 알림 신청 완료':'신청 실패'), !j2.success);
+        if(!window._apexPushOk){ setTimeout(function(){ apexNotifyHelp(); }, 450); }
       }
     }catch(e){
       if(typeof toast==='function') toast('요청 실패: '+e, true);
