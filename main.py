@@ -2156,6 +2156,118 @@ except Exception as _e:
     logger.warning(f"[WEB-REPORT] 시작 실패: {_e}")
 
 
+# ============ 관리자 명령 콘솔 ============
+@app.route('/api/admin/command', methods=['POST'])
+@login_required
+def api_admin_command():
+    """/포인트 /차감 /밴 /해제 /공지 /할인 /상태 /만료정리"""
+    data = request.get_json(silent=True) or {}
+    raw = str(data.get('cmd') or '').strip()
+    if not raw:
+        return jsonify({'success': False, 'error': '명령을 입력해 주세요.'})
+    parts = raw.split()
+    cmd = parts[0].lstrip('/')
+    args = parts[1:]
+    conn = db.get_conn()
+    try:
+        def _user(name):
+            return conn.execute("SELECT username, discord_id, verified FROM store_accounts "
+                                "WHERE lower(username)=lower(?)", (name,)).fetchone()
+
+        def _uid(row):
+            did = str(row['discord_id'] or '')
+            if did.isdigit() and int(row['verified'] or 0) == 1:
+                return did
+            return 'web:%s' % str(row['username']).lower()
+
+        if cmd in ('포인트', '지급', '차감'):
+            if len(args) < 2:
+                return jsonify({'success': False, 'error': '사용법: /%s <유저명> <금액>' % cmd})
+            row = _user(args[0])
+            if not row:
+                return jsonify({'success': False, 'error': '유저를 찾을 수 없습니다.'})
+            try:
+                amt = abs(int(args[1].replace(',', '')))
+            except Exception:
+                return jsonify({'success': False, 'error': '금액이 올바르지 않습니다.'})
+            uid = _uid(row)
+            if cmd == '차감':
+                if not db.deduct_balance(uid, amt, 'admin_remove', '관리자 차감'):
+                    return jsonify({'success': False, 'error': '잔액 부족'})
+                _push_to_users([uid], '포인트 차감', '%sP가 차감되었습니다.' % format(amt, ','))
+                return jsonify({'success': True, 'message': '%s 님 %sP 차감' % (row['username'], format(amt, ','))})
+            db.add_balance(uid, row['username'], amt, 'admin_add', '관리자 지급')
+            _push_to_users([uid], '포인트 지급 완료', '%sP가 지급되었습니다.' % format(amt, ','))
+            return jsonify({'success': True, 'message': '%s 님 %sP 지급' % (row['username'], format(amt, ','))})
+
+        if cmd in ('밴', '해제'):
+            if not args:
+                return jsonify({'success': False, 'error': '사용법: /%s <유저명> [일수] [사유]' % cmd})
+            row = _user(args[0])
+            if not row:
+                return jsonify({'success': False, 'error': '유저를 찾을 수 없습니다.'})
+            for col, ddl in (("banned", "INTEGER DEFAULT 0"), ("ban_reason", "TEXT DEFAULT ''")):
+                try:
+                    conn.execute("ALTER TABLE store_accounts ADD COLUMN %s %s" % (col, ddl))
+                except Exception:
+                    pass
+            if cmd == '해제':
+                conn.execute("UPDATE store_accounts SET banned=0, ban_reason='' WHERE username=?", (row['username'],))
+                conn.commit()
+                return jsonify({'success': True, 'message': '%s 님 차단 해제' % row['username']})
+            days, reason = 0, '관리자 차단'
+            if len(args) >= 2:
+                try:
+                    days = int(args[1]); reason = ' '.join(args[2:]) or reason
+                except Exception:
+                    reason = ' '.join(args[1:]) or reason
+            conn.execute("UPDATE store_accounts SET banned=1, ban_reason=? WHERE username=?",
+                         (reason + (' (%d일)' % days if days else ' (영구)'), row['username']))
+            conn.commit()
+            return jsonify({'success': True, 'message': '%s 님 차단 완료' % row['username']})
+
+        if cmd == '공지':
+            body = ' '.join(args).strip()
+            if not body:
+                return jsonify({'success': False, 'error': '사용법: /공지 <내용>'})
+            uids = [r[0] for r in conn.execute("SELECT DISTINCT user_id FROM push_subs").fetchall()]
+            return jsonify({'success': True, 'message': '공지 푸시 %d명 발송' % _push_to_users(uids, 'Apex로블쿠키 공지', body)})
+
+        if cmd == '할인':
+            try:
+                pct = max(0, min(90, int(args[0])))
+            except Exception:
+                return jsonify({'success': False, 'error': '사용법: /할인 <퍼센트>'})
+            conn.execute("UPDATE products SET discount=?", (pct,))
+            conn.commit()
+            return jsonify({'success': True, 'message': '전체 상품 %d%% 할인 적용' % pct})
+
+        if cmd == '상태':
+            o = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM orders").fetchone()
+            u = conn.execute("SELECT COUNT(*) FROM store_accounts").fetchone()[0]
+            k = conn.execute("SELECT COUNT(*) FROM keys WHERE used=0 AND IFNULL(invalid,0)=0").fetchone()[0]
+            return jsonify({'success': True, 'message': '주문 %s건 · 매출 %sP · 유저 %s명 · 재고 %s개'
+                                                       % (o[0], format(int(o[1] or 0), ','), u, k)})
+
+        if cmd == '만료정리':
+            try:
+                age = int(db.cookie_max_age_minutes())
+            except Exception:
+                age = 10
+            cur = conn.execute("UPDATE keys SET invalid=1 WHERE used=0 AND file_size>0 "
+                               "AND cookie_checked_at IS NOT NULL "
+                               "AND cookie_checked_at < datetime('now', ?)", ('-%d minutes' % age,))
+            conn.commit()
+            return jsonify({'success': True, 'message': '만료 쿠키 %d개 정리' % (cur.rowcount or 0)})
+
+        return jsonify({'success': False,
+                        'error': '알 수 없는 명령: /%s (포인트·차감·밴·해제·공지·할인·상태·만료정리)' % cmd})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+    finally:
+        conn.close()
+
+
 # ============ 쿠폰 관리 ============
 @app.route('/api/coupons', methods=['GET'])
 @login_required
