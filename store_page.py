@@ -2237,3 +2237,136 @@ def stock_unsubscribe():
         return jsonify({'success': True, 'message': '입고 알림을 껐습니다.'})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ============ 룰렛 (일일 구매 5,000P 이상 시 1회) ============
+DEFAULT_ROULETTE = [
+    {"label": "+50P", "points": 50, "chance": 30, "shown": 35},
+    {"label": "+100P", "points": 100, "chance": 22, "shown": 25},
+    {"label": "+200P", "points": 200, "chance": 14, "shown": 18},
+    {"label": "+500P", "points": 500, "chance": 8, "shown": 11},
+    {"label": "+1,000P", "points": 1000, "chance": 4, "shown": 7},
+    {"label": "꽝", "points": 0, "chance": 22, "shown": 4},
+]
+
+
+def _roulette_cfg():
+    import json as _j
+    raw = str(db.get_setting('roulette_prizes', '') or '').strip()
+    try:
+        prizes = _j.loads(raw) if raw else []
+    except Exception:
+        prizes = []
+    if not isinstance(prizes, list) or not prizes:
+        prizes = list(DEFAULT_ROULETTE)
+    return prizes
+
+
+def _roulette_state(uid):
+    """오늘 사용액 · 스핀 여부 · 가능 여부"""
+    import datetime as _dt
+    spent, spun = 0, 0
+    today = _dt.datetime.utcnow().strftime('%Y-%m-%d')
+    try:
+        conn = db.get_conn()
+        try:
+            spent = int(conn.execute(
+                "SELECT COALESCE(SUM(amount),0) FROM orders WHERE user_id=? "
+                "AND COALESCE(status,'') NOT IN ('cancel','refund') "
+                "AND date(created_at,'+9 hours')=date('now','+9 hours')", (str(uid),)).fetchone()[0] or 0)
+        except Exception:
+            spent = 0
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS roulette_spins ("
+                         "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, username TEXT, "
+                         "prize_label TEXT, points INTEGER DEFAULT 0, day TEXT, "
+                         "created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+            conn.commit()
+            spun = int(conn.execute("SELECT COUNT(*) FROM roulette_spins WHERE user_id=? AND day=?",
+                                    (str(uid), today)).fetchone()[0] or 0)
+        except Exception:
+            spun = 0
+        conn.close()
+    except Exception:
+        pass
+    try:
+        min_spend = int(str(db.get_setting('roulette_min_spend', '5000') or 5000))
+    except Exception:
+        min_spend = 5000
+    enabled = str(db.get_setting('roulette_enabled', '1') or '1').lower() in ('1', 'true', 'on', 'yes')
+    return {'spent': spent, 'min': min_spend, 'spun': spun, 'today': today,
+            'enabled': enabled, 'eligible': bool(enabled and spent >= min_spend and spun == 0)}
+
+
+@BP.route('/roulette')
+def roulette_page():
+    me = _me()
+    uid = str(_uid()) if me else ''
+    st = _roulette_state(uid) if me else {'spent': 0, 'min': 5000, 'spun': 0,
+                                          'enabled': True, 'eligible': False}
+    prizes = _roulette_cfg()
+    seg = 360.0 / max(1, len(prizes))
+    cols = ['#3ad6a5', '#22d3ee', '#8b5cf6', '#f0c75e', '#ef8f5f', '#5f8fef',
+            '#e05f8f', '#5fe0c0']
+    stops = []
+    for i in range(len(prizes)):
+        c = cols[i % len(cols)]
+        stops.append('%s %.2fdeg %.2fdeg' % (c, i * seg, (i + 1) * seg))
+    return render_template_string(
+        TEMPLATE, page='roulette', me=me, products=[], cats=[], rate=0, reviews=[],
+        fmt=_fmt, csrf=_csrf(), base=_base_url(), err=None, ok=None,
+        is_admin=_is_admin_session(), orders=[], deliveries=[], charges=[],
+        prizes=prizes, wheel_bg='conic-gradient(' + ','.join(stops) + ')',
+        seg=seg, rl=st, kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/roulette/spin', methods=['POST'])
+def roulette_spin():
+    import random as _rnd
+    import datetime as _dt
+    me = _me()
+    if not me:
+        return jsonify({'success': False, 'error': 'login'}), 401
+    uid = str(me['user_id'])
+    uname = str(me.get('username') or 'user')
+    st = _roulette_state(uid)
+    if not st['enabled']:
+        return jsonify({'success': False, 'error': 'disabled', 'message': '룰렛이 비활성화되어 있습니다.'}), 400
+    if st['spun'] > 0:
+        return jsonify({'success': False, 'error': 'done',
+                        'message': '오늘은 이미 룰렛을 돌렸습니다. 내일 다시 도전하세요!'}), 400
+    if st['spent'] < st['min']:
+        return jsonify({'success': False, 'error': 'need',
+                        'message': '오늘 %sP 이상 구매해야 돌릴 수 있습니다.' % format(st['min'], ',')}), 400
+    prizes = _roulette_cfg()
+    weights = []
+    for p in prizes:
+        try:
+            w = float(p.get('chance') or 0)
+        except Exception:
+            w = 0.0
+        weights.append(max(0.0, w))
+    if sum(weights) <= 0:
+        weights = [1.0] * len(prizes)
+    idx = _rnd.choices(range(len(prizes)), weights=weights, k=1)[0]
+    pick = prizes[idx]
+    try:
+        pts = int(pick.get('points') or 0)
+    except Exception:
+        pts = 0
+    label = str(pick.get('label') or '꽝')
+    if pts > 0:
+        try:
+            db.add_balance(uid, uname, pts, 'roulette', '룰렛 당첨: %s' % label)
+        except Exception as e:
+            logger.warning(f"[ROULETTE] 지급 실패: {e}")
+    try:
+        conn = db.get_conn()
+        conn.execute("INSERT INTO roulette_spins (user_id, username, prize_label, points, day) "
+                     "VALUES (?,?,?,?,?)", (uid, uname, label, pts, st['today']))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[ROULETTE] 기록 실패: {e}")
+    return jsonify({'success': True, 'index': idx, 'label': label, 'points': pts,
+                    'message': ('%s 당첨! %sP 지급' % (label, format(pts, ','))) if pts else '아쉽게 꽝이에요'})

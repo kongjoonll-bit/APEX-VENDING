@@ -2974,6 +2974,28 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                 <div id="iconMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
             </div>
 
+
+            <div class="card">
+                <h3><i class="fas fa-dharmachakra"></i> 룰렛 설정</h3>
+                <label style="display:flex;align-items:center;gap:9px;font-weight:800;margin-bottom:10px">
+                    <input type="checkbox" id="rlOn" style="width:18px;height:18px"> <span>룰렛 사용</span>
+                </label>
+                <div class="form-group">
+                    <label>1회 도전 조건 (오늘 구매 금액 · P)</label>
+                    <input id="rlMin" type="number" min="0" value="5000">
+                </div>
+                <div class="form-group">
+                    <label>당첨 항목 (한 줄에 하나 · label|points|chance|shown)</label>
+                    <textarea id="rlPrizes" rows="7" style="font-family:ui-monospace,Consolas,monospace;font-size:12px"></textarea>
+                    <small style="display:block;margin-top:6px;opacity:.65;font-size:11.5px;line-height:1.7">
+                        chance = <b>실제</b> 당첨 확률(%), shown = 화면에 <b>표시</b>되는 확률(%)<br>
+                        예: <code>+50P|50|30|35</code> → 실제 30%지만 35%로 표시
+                    </small>
+                </div>
+                <button class="btn btn-primary" onclick="saveRoulette(this)"><i class="fas fa-save"></i> 저장</button>
+                <div id="rlMsg" style="margin-top:8px;font-size:12.5px;opacity:.85"></div>
+            </div>
+
 <style id="settings-split-css">
   .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
     border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
@@ -3398,6 +3420,41 @@ async function resetAppIcon(){
     document.getElementById('iconPrev').src = '/app-icon.png?t=' + Date.now();
   } catch(e){ box.textContent = '요청 실패: ' + e; }
 }
+</script>
+
+<script id="roulette-js">
+function rlRender(){
+  return fetch('/api/roulette', {credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+    document.getElementById('rlOn').checked = String(j.enabled) === '1';
+    document.getElementById('rlMin').value = j.min_spend || 5000;
+    document.getElementById('rlPrizes').value = (j.prizes||[]).map(function(p){
+      return p.label + '|' + (p.points||0) + '|' + (p.chance||0) + '|' + (p.shown==null?p.chance:p.shown);
+    }).join('\n');
+  });
+}
+async function saveRoulette(btn){
+  var box = document.getElementById('rlMsg');
+  var lines = document.getElementById('rlPrizes').value.split('\n');
+  var prizes = [];
+  for (var i=0;i<lines.length;i++){
+    var t = lines[i].trim(); if(!t) continue;
+    var a = t.split('|');
+    prizes.push({label:(a[0]||'꽝').trim(), points:Number(a[1]||0), chance:Number(a[2]||0),
+                 shown:Number(a[3]||a[2]||0)});
+  }
+  var old = btn.textContent; btn.disabled = true; btn.textContent = '저장 중...';
+  try{
+    var r = await fetch('/api/roulette', {method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'same-origin', body: JSON.stringify({
+        enabled: document.getElementById('rlOn').checked,
+        min_spend: Number(document.getElementById('rlMin').value || 0),
+        prizes: prizes})});
+    var j = await r.json();
+    box.textContent = j.success ? '저장 완료' : ('실패: ' + (j.error || r.status));
+  }catch(e){ box.textContent = '요청 실패: ' + e; }
+  btn.disabled = false; btn.textContent = old;
+}
+document.addEventListener('DOMContentLoaded', function(){ if(document.getElementById('rlPrizes')) rlRender().catch(function(){}); });
 </script>
 </body>
 </html>

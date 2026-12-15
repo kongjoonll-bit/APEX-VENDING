@@ -1890,6 +1890,46 @@ def api_coupon_analytics():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/roulette', methods=['GET', 'POST'])
+@login_required
+def api_roulette():
+    """룰렛 설정 (당첨 항목·실제 확률·표시 확률·지급 포인트·조건)"""
+    import json as _json
+    if request.method == 'GET':
+        try:
+            prizes = _json.loads(db.get_setting('roulette_prizes', '') or '[]')
+        except Exception:
+            prizes = []
+        return jsonify({'success': True,
+                        'enabled': db.get_setting('roulette_enabled', '1'),
+                        'min_spend': db.get_setting('roulette_min_spend', '5000'),
+                        'prizes': prizes})
+    data = request.get_json(silent=True) or {}
+    try:
+        if 'enabled' in data:
+            db.set_setting('roulette_enabled', '1' if str(data.get('enabled')).lower() in ('1', 'true', 'on', 'yes') else '0')
+        if 'min_spend' in data:
+            db.set_setting('roulette_min_spend', str(max(0, int(data.get('min_spend') or 0))))
+        if 'prizes' in data:
+            prizes = data.get('prizes') or []
+            if not isinstance(prizes, list):
+                raise ValueError('prizes는 배열이어야 합니다.')
+            clean = []
+            for p in prizes:
+                clean.append({
+                    'label': str(p.get('label') or '꽝')[:24],
+                    'points': max(0, int(p.get('points') or 0)),
+                    'chance': max(0.0, float(p.get('chance') or 0)),
+                    'shown': max(0.0, float(p.get('shown') if p.get('shown') is not None else p.get('chance') or 0)),
+                })
+            if len(clean) < 2:
+                raise ValueError('항목은 2개 이상 필요합니다.')
+            db.set_setting('roulette_prizes', _json.dumps(clean, ensure_ascii=False))
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
 # ============ 쿠폰 관리 ============
 @app.route('/api/coupons', methods=['GET'])
 @login_required

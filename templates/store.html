@@ -257,7 +257,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
-  <div class="nav-links"><a href="/store">상품</a><a href="/store/logs">구매로그</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a>
+  <div class="nav-links"><a href="/store">상품</a><a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a>
     {% if me %}<a href="/store/cart">장바구니</a><a href="/store/me">내 정보</a>{% endif %}</div>
   <div class="spacer"></div>
   {% if me %}
@@ -668,6 +668,130 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 </div>
 
 <div class="lg-rail">{{ logs_html|safe }}</div>
+{% endif %}
+
+
+{% if page == 'roulette' %}
+<style>
+.rl-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:26px;align-items:start}
+@media(max-width:900px){.rl-wrap{grid-template-columns:1fr}}
+.rl-stage{position:relative;display:grid;place-items:center;padding:18px 0 8px}
+.rl-wheel{position:relative;width:min(360px,78vw);aspect-ratio:1;border-radius:50%;
+  background:{{ wheel_bg }};border:10px solid rgba(255,255,255,.06);
+  box-shadow:0 0 0 3px rgba(148,163,184,.14),0 26px 70px rgba(0,0,0,.55);
+  transition:transform 5.2s cubic-bezier(.15,.9,.1,1)}
+.rl-pin{position:absolute;top:-4px;left:50%;transform:translateX(-50%);width:0;height:0;
+  border-left:11px solid transparent;border-right:11px solid transparent;
+  border-top:20px solid #f0c75e;filter:drop-shadow(0 4px 10px rgba(240,199,94,.6));z-index:3}
+.rl-hub{position:absolute;width:96px;height:96px;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#1b2434,#080d15 70%);
+  border:1px solid rgba(148,163,184,.22);display:grid;place-items:center;z-index:2;
+  box-shadow:0 0 0 6px rgba(6,10,16,.9),0 10px 30px rgba(0,0,0,.6);cursor:pointer}
+.rl-hub b{font-size:13px;font-weight:900;color:#eaf1fb;line-height:1.25;text-align:center}
+.rl-hub span{display:block;font-size:10px;color:#8d9bb0;font-weight:700;margin-top:2px}
+.rl-lab{position:absolute;left:50%;top:50%;transform-origin:0 0;font-size:11px;font-weight:900;
+  color:#08111b;pointer-events:none;white-space:nowrap}
+.rl-card{background:linear-gradient(160deg,rgba(20,27,40,.7),rgba(9,13,20,.86));
+  border:1px solid var(--line);border-radius:20px;padding:20px 22px;backdrop-filter:blur(12px)}
+.rl-card h3{margin:0 0 12px;font-size:15px;font-weight:900}
+.rl-bar{height:10px;border-radius:99px;background:rgba(148,163,184,.15);overflow:hidden;margin:10px 0 6px}
+.rl-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3ad6a5,#22d3ee);
+  transition:width .7s cubic-bezier(.2,.8,.25,1)}
+.rl-row{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:6px}
+.rl-list{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.rl-item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;
+  font-size:12.8px;border-bottom:1px dashed rgba(148,163,184,.12)}
+.rl-item:last-child{border-bottom:0}
+.rl-item b{color:#eaf1fb}
+.rl-item em{font-style:normal;color:#8ff0c7;font-weight:900}
+.rl-item s{color:#f0c75e;text-decoration:none;font-weight:900;opacity:.9}
+.rl-btn{width:100%;height:48px;margin-top:14px;border:0;border-radius:14px;cursor:pointer;
+  font-weight:900;font-size:14px;color:#04121a;
+  background:linear-gradient(135deg,#3ad6a5,#22d3ee);box-shadow:0 16px 40px rgba(58,214,165,.3)}
+.rl-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.rl-note{margin-top:10px;font-size:11.8px;color:var(--muted);line-height:1.7}
+.rl-result{margin-top:14px;padding:14px 16px;border-radius:14px;font-weight:900;font-size:13.5px;
+  display:none;text-align:center}
+</style>
+
+<div class="sec-head">
+  <div><h2>룰렛</h2><p>하루 {{ "{:,}".format(rl.min) }}P 이상 구매하면 1회 도전</p></div>
+</div>
+
+<div class="rl-wrap">
+  <div class="rl-card">
+    <div class="rl-stage">
+      <div class="rl-pin"></div>
+      <div class="rl-wheel" id="rlWheel">
+        {% for p in prizes %}
+        <div class="rl-lab" style="transform:rotate({{ (loop.index0 * seg) + (seg / 2) }}deg) translate(0,-140px) rotate(-{{ (loop.index0 * seg) + (seg / 2) }}deg)">{{ p.label }}</div>
+        {% endfor %}
+      </div>
+      <div class="rl-hub" id="rlHub" onclick="rlSpin()">
+        <div><b>돌리기</b><span>SPIN</span></div>
+      </div>
+    </div>
+    <div class="rl-result" id="rlResult"></div>
+  </div>
+
+  <div>
+    <div class="rl-card">
+      <h3>오늘의 구매</h3>
+      <div style="font-size:26px;font-weight:900;color:#f0c75e">{{ "{:,}".format(rl.spent) }}P</div>
+      <div class="rl-bar"><i style="width:{{ ((rl.spent / (rl.min or 1)) * 100) if rl.min else 0 }}%"></i></div>
+      <div class="rl-row"><span>조건 {{ "{:,}".format(rl.min) }}P</span>
+        <span>{% if rl.spun %}오늘 완료{% elif rl.eligible %}도전 가능{% else %}미달{% endif %}</span></div>
+      <button class="rl-btn" id="rlBtn" onclick="rlSpin()" {% if not rl.eligible %}disabled{% endif %}>
+        {% if rl.spun %}오늘은 완료 · 내일 다시{% elif rl.eligible %}룰렛 돌리기{% else %}{{ "{:,}".format(rl.min - rl.spent) }}P 더 구매하면 열려요{% endif %}
+      </button>
+      <div class="rl-note">당첨 포인트는 즉시 지급됩니다. 하루 1회 한정.</div>
+    </div>
+
+    <div class="rl-card" style="margin-top:16px">
+      <h3>당첨 확률</h3>
+      <div class="rl-list">
+        {% for p in prizes %}
+        <div class="rl-item"><b>{{ p.label }}</b>
+          <span><em>{{ p.shown if p.shown is not none else p.chance }}%</em>
+          {% if p.points %}<s>{{ "{:,}".format(p.points) }}P</s>{% endif %}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var RL_SEG = {{ seg }}, RL_BUSY = false;
+function rlSpin(){
+  if(RL_BUSY) return;
+  var btn = document.getElementById('rlBtn');
+  if(btn && btn.disabled){ return; }
+  RL_BUSY = true;
+  var wheel = document.getElementById('rlWheel');
+  fetch('/store/roulette/spin', {method:'POST', credentials:'same-origin'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.success){
+        if(typeof toast==='function') toast(j.message || '지금은 돌릴 수 없습니다', true);
+        RL_BUSY = false; return;
+      }
+      var target = 360 * 6 + (360 - (j.index * RL_SEG + RL_SEG / 2));
+      wheel.style.transform = 'rotate(' + target + 'deg)';
+      setTimeout(function(){
+        var res = document.getElementById('rlResult');
+        res.style.display = 'block';
+        res.textContent = j.message;
+        res.style.background = j.points ? 'rgba(58,214,165,.14)' : 'rgba(148,163,184,.12)';
+        res.style.color = j.points ? '#8ff0c7' : '#cfd8e6';
+        res.style.border = '1px solid ' + (j.points ? 'rgba(58,214,165,.35)' : 'rgba(148,163,184,.22)');
+        if(typeof toast==='function') toast(j.message, !j.points);
+        if(btn){ btn.disabled = true; btn.textContent = '오늘은 완료 · 내일 다시'; }
+        RL_BUSY = false;
+        setTimeout(function(){ location.reload(); }, 2800);
+      }, 5300);
+    })
+    .catch(function(e){ if(typeof toast==='function') toast('오류: '+e, true); RL_BUSY = false; });
+}
+</script>
 {% endif %}
 
 {% if page == 'tiers' %}
