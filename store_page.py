@@ -2093,3 +2093,98 @@ def logs_page():
         is_admin=_is_admin_session(), orders=[], deliveries=[], charges=[],
         logs_html=logs_html, logs_count=len(cards),
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+# ============ 입고 알림 신청 / 웹푸시 ============
+def _ensure_vapid():
+    """VAPID 키 생성/조회 (DB 저장)"""
+    try:
+        pub = str(db.get_setting('vapid_public', '') or '').strip()
+        priv = str(db.get_setting('vapid_private', '') or '').strip()
+        if pub and priv:
+            return pub, priv
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import serialization
+        import base64
+        key = ec.generate_private_key(ec.SECP256R1())
+        priv_pem = key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()).decode()
+        raw = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        pub_b64 = base64.urlsafe_b64encode(raw).decode().rstrip('=')
+        db.set_setting('vapid_public', pub_b64)
+        db.set_setting('vapid_private', priv_pem)
+        return pub_b64, priv_pem
+    except Exception as e:
+        logger.warning(f"[PUSH] vapid: {e}")
+        return '', ''
+
+
+@BP.route('/push/key')
+def push_key():
+    pub, _ = _ensure_vapid()
+    return jsonify({'key': pub})
+
+
+@BP.route('/push/subscribe', methods=['POST'])
+def push_subscribe():
+    me = _me()
+    if not me:
+        return jsonify({'success': False, 'error': 'login'}), 401
+    sub = request.get_json(silent=True) or {}
+    endpoint = str(sub.get('endpoint') or '').strip()
+    if not endpoint:
+        return jsonify({'success': False, 'error': 'bad'}), 400
+    try:
+        conn = db.get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS push_subs ("
+                     "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, endpoint TEXT UNIQUE, "
+                     "data TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        conn.execute("INSERT OR REPLACE INTO push_subs (user_id, endpoint, data) VALUES (?,?,?)",
+                     (str(me['user_id']), endpoint, json.dumps(sub, ensure_ascii=False)))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True})
+    except Exception as e:
+        logger.warning(f"[PUSH] save: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@BP.route('/stock/subscribe', methods=['POST'])
+def stock_subscribe():
+    """상품 입고 알림 신청 (1회 발송)"""
+    me = _me()
+    if not me:
+        return jsonify({'success': False, 'error': 'login'}), 401
+    data = request.get_json(silent=True) or {}
+    try:
+        pid = int(data.get('product_id') or 0)
+    except Exception:
+        return jsonify({'success': False, 'error': 'bad'}), 400
+    prod = db.get_product(pid)
+    if not prod:
+        return jsonify({'success': False, 'error': 'noprod'}), 404
+    uid = str(me['user_id'])
+    uname = str(me.get('username') or 'user')
+    try:
+        conn = db.get_conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS stock_requests ("
+                     "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, username TEXT, "
+                     "product_id INTEGER, product_hint TEXT, content TEXT, status TEXT DEFAULT 'pending', "
+                     "created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        ex = conn.execute("SELECT id FROM stock_requests WHERE user_id=? AND product_id=? "
+                          "AND COALESCE(status,'pending')='pending'", (uid, pid)).fetchone()
+        if ex:
+            conn.close()
+            return jsonify({'success': True, 'already': True,
+                            'message': '이미 입고 알림을 신청했습니다.'})
+        conn.execute("INSERT INTO stock_requests (user_id, username, product_id, product_hint, content, status) "
+                     "VALUES (?,?,?,?,?,'pending')",
+                     (uid, uname, pid, prod.get('name') or '', '입고 알림 신청'))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'message': '입고 알림 신청 완료 · 입고 시 알려드립니다.'})
+    except Exception as e:
+        logger.warning(f"[STOCK] subscribe: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500

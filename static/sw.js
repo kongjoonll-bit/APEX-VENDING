@@ -27,3 +27,26 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith(fetch(req).catch(() => caches.match(req)));
 });
+
+self.addEventListener('push', function(event){
+  var d = {};
+  try { d = event.data ? event.data.json() : {}; } catch(e) { d = {}; }
+  var title = d.title || 'Apex로블쿠키';
+  var body = d.body || '재입고 알림';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    icon: '/app-icon.png?s=192',
+    badge: '/app-icon.png?s=192',
+    data: { url: d.url || '/store/' },
+    vibrate: [80, 40, 80]
+  }));
+});
+
+self.addEventListener('notificationclick', function(event){
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || '/store/';
+  event.waitUntil(clients.matchAll({type:'window', includeUncontrolled:true}).then(function(list){
+    for (var i=0;i<list.length;i++){ if (list[i].url.indexOf('/store') >= 0){ list[i].focus(); return; } }
+    return clients.openWindow(url);
+  }));
+});

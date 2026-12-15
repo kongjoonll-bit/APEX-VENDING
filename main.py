@@ -544,7 +544,11 @@ def _notify_restock_subscribers(product, added):
         'footer': {'text': 'APEX VENDING · RESTOCK'},
     }
 
+    # 웹푸시 (앱/브라우저 알림) — 신청자에게만
+    _push_restock(rows, name, price, added, total)
     cnt = 0
+    if _dm_blocked():
+        return
     seen = set()
     for r in rows:
         uid = str((r['user_id'] if not isinstance(r, dict) else r.get('user_id')) or '').strip()
@@ -562,6 +566,50 @@ def _notify_restock_subscribers(product, added):
             pass
     if cnt:
         logger.info(f"[RESTOCK-DM] {name} 재입고 DM {cnt}명 발송")
+
+
+def _push_restock(rows, name, price, added=0, total=0):
+    """신청자 브라우저/앱으로 웹푸시 발송"""
+    try:
+        import json as _json
+        import store_page as _sp
+        pub, priv = _sp._ensure_vapid()
+        if not pub or not priv:
+            return
+        from pywebpush import webpush, WebPushException
+        uids = []
+        for r in rows:
+            u = str((r['user_id'] if not isinstance(r, dict) else r.get('user_id')) or '').strip()
+            if u and u not in uids:
+                uids.append(u)
+        if not uids:
+            return
+        conn = db.get_conn()
+        qs = ",".join("?" * len(uids))
+        subs = conn.execute(f"SELECT endpoint, data FROM push_subs WHERE user_id IN ({qs})",
+                            tuple(uids)).fetchall()
+        conn.close()
+        base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
+        payload = _json.dumps({
+            'title': 'Apex로블쿠키',
+            'body': '%s 가 입고되었습니다!' % name,
+            'url': base + '/store/',
+        }, ensure_ascii=False)
+        sent = 0
+        for sub in subs:
+            try:
+                webpush(subscription_info=_json.loads(sub['data']),
+                        data=payload,
+                        vapid_private_key=priv,
+                        vapid_claims={'sub': 'mailto:admin@apex-cookie.shop'},
+                        timeout=10)
+                sent += 1
+            except Exception:
+                pass
+        if sent:
+            logger.info(f"[PUSH] {name} 재입고 푸시 {sent}건 발송")
+    except Exception as e:
+        logger.warning(f"[PUSH] 발송 실패: {e}")
 
 
 def _notify_admin_restock(product, added, total_stock=None):
