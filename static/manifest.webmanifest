@@ -1,6 +1,6 @@
 {
-  "name": "APEX 로블쿠키",
-  "short_name": "APEX",
+  "name": "Apex로블쿠키",
+  "short_name": "Apex로블쿠키",
   "description": "로블록스 쿠키 자동 판매 · 24시간 자동 배송",
   "start_url": "/store",
   "scope": "/",

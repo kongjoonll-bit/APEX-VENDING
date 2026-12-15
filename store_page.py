@@ -569,6 +569,8 @@ def index():
                              'img_url': _product_img_url(p['id'])})
     except Exception as ex:
         logger.warning(f"[store] products fail: {ex}")
+    # 기본 정렬: 재고 많은 순 (품절은 뒤로)
+    products.sort(key=lambda x: (-int(x.get('stock') or 0), int(x.get('price') or 0)))
     cats = sorted({p['category'] for p in products})
 
     # ── HOT(이번 주 판매 TOP3) / LIVE / 통계 ──

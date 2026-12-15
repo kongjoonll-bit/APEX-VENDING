@@ -47,6 +47,14 @@ main{max-width:1180px;margin:0 auto;padding:32px 22px 90px}
 .hero p{margin:13px 0 0;color:var(--muted);font-size:14.5px;max-width:600px;line-height:1.65}
 .hero-badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .badge{font-size:11.5px;font-weight:800;padding:7px 12px;border-radius:99px;border:1px solid rgba(58,214,165,.3);color:#9df5cd;background:rgba(58,214,165,.09)}
+
+  .cardfoot{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .bellbtn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border-radius:11px;
+    border:1px solid rgba(148,163,184,.22);background:rgba(148,163,184,.07);color:#cfd8e6;
+    font-size:12px;font-weight:800;cursor:pointer;transition:.2s}
+  .bellbtn svg{width:14px;height:14px;opacity:.9}
+  .bellbtn:hover{border-color:rgba(240,199,94,.45);background:rgba(240,199,94,.12);color:#f6e3ae}
+  .tap{margin-left:auto;font-size:11px;color:var(--muted);letter-spacing:.02em}
 </style>
 <style id="di-icons">
   /* 디스코드 아이콘 */
@@ -395,16 +403,14 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
         </div>
         <span class="stk {% if p.stock <= 0 %}o{% elif p.stock <= 2 %}l{% endif %}">{{ p.stock }}</span>
       </div>
-      {% if me %}
-      <form class="buy" method="post" action="/store/buy/{{ p.id }}">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="qty" value="1">
-        <button class="btn btn-primary full" {% if p.stock <= 0 %}disabled{% endif %}>
-          {% if p.stock <= 0 %}품절{% else %}구매{% endif %}</button>
-      </form>
-      {% else %}
-      <div class="buy"><a class="btn btn-ghost full" href="/store/login">로그인 후 구매</a></div>
-      {% endif %}
+      <div class="cardfoot">
+        <button class="bellbtn" type="button" onclick="event.stopPropagation();location.href='/store/stock?p={{ p.id }}'"
+                title="입고 알림 신청">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.6V10a7 7 0 1 0-14 0v6.4L3.6 18h16.8L19 16.4Z"/></svg>
+          <span>입고 알림</span>
+        </button>
+        <span class="tap">눌러서 상세 · 구매</span>
+      </div>
     </div>
   {% endfor %}
   </div>
