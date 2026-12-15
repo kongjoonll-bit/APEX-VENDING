@@ -678,8 +678,11 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 .rl-stage{position:relative;display:grid;place-items:center;padding:18px 0 8px}
 .rl-wheel{position:relative;width:min(360px,78vw);aspect-ratio:1;border-radius:50%;
   background:{{ wheel_bg }};border:10px solid rgba(255,255,255,.06);
-  box-shadow:0 0 0 3px rgba(148,163,184,.14),0 26px 70px rgba(0,0,0,.55);
+  box-shadow:0 0 0 3px rgba(148,163,184,.14),0 26px 70px rgba(0,0,0,.55),
+             inset 0 0 0 2px rgba(255,255,255,.10), inset 0 0 60px rgba(0,0,0,.35);
   transition:transform 5.2s cubic-bezier(.15,.9,.1,1)}
+.rl-wheel:before{content:'';position:absolute;inset:14%;border-radius:50%;
+  border:1px dashed rgba(255,255,255,.18);pointer-events:none}
 .rl-pin{position:absolute;top:-4px;left:50%;transform:translateX(-50%);width:0;height:0;
   border-left:11px solid transparent;border-right:11px solid transparent;
   border-top:20px solid #f0c75e;filter:drop-shadow(0 4px 10px rgba(240,199,94,.6));z-index:3}
@@ -689,8 +692,10 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   box-shadow:0 0 0 6px rgba(6,10,16,.9),0 10px 30px rgba(0,0,0,.6);cursor:pointer}
 .rl-hub b{font-size:13px;font-weight:900;color:#eaf1fb;line-height:1.25;text-align:center}
 .rl-hub span{display:block;font-size:10px;color:#8d9bb0;font-weight:700;margin-top:2px}
-.rl-lab{position:absolute;left:50%;top:50%;transform-origin:0 0;font-size:11px;font-weight:900;
-  color:#08111b;pointer-events:none;white-space:nowrap}
+.rl-lab{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.rl-lab span{position:absolute;left:0;top:0;transform-origin:center;display:block;white-space:nowrap;
+  font-size:11.5px;font-weight:900;color:#08111b;letter-spacing:-.2px;
+  text-shadow:0 1px 0 rgba(255,255,255,.35)}
 .rl-card{background:linear-gradient(160deg,rgba(20,27,40,.7),rgba(9,13,20,.86));
   border:1px solid var(--line);border-radius:20px;padding:20px 22px;backdrop-filter:blur(12px)}
 .rl-card h3{margin:0 0 12px;font-size:15px;font-weight:900}
@@ -724,7 +729,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <div class="rl-pin"></div>
       <div class="rl-wheel" id="rlWheel">
         {% for p in prizes %}
-        <div class="rl-lab" style="transform:rotate({{ (loop.index0 * seg) + (seg / 2) }}deg) translate(0,-140px) rotate(-{{ (loop.index0 * seg) + (seg / 2) }}deg)">{{ p.label }}</div>
+        <div class="rl-lab"><span style="transform:rotate({{ (loop.index0 * seg) + (seg / 2) }}deg) translateY(-118px) rotate(-{{ (loop.index0 * seg) + (seg / 2) }}deg)">{{ p.label }}</span></div>
         {% endfor %}
       </div>
       <div class="rl-hub" id="rlHub" onclick="rlSpin()">
