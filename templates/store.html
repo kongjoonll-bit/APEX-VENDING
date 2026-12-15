@@ -266,7 +266,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
-  <div class="nav-links"><a href="/store">상품</a><a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a>
+  <div class="nav-links"><a href="/store">상품</a><a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a><a href="/store/support">문의</a>
     {% if me %}<a href="/store/cart">장바구니</a><a href="/store/me">내 정보</a>{% endif %}</div>
   <div class="spacer"></div>
   {% if me %}
@@ -634,6 +634,113 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   </div>
 {% endif %}
 
+
+{% if page == 'support' %}
+<style>
+.tk-card{position:relative;padding:20px 22px;border-radius:20px;margin-bottom:12px;
+  background:linear-gradient(160deg,rgba(20,27,40,.72),rgba(9,13,20,.86));
+  border:1px solid var(--line);transition:transform .22s,border-color .22s}
+.tk-card:hover{transform:translateY(-2px);border-color:rgba(58,214,165,.32)}
+.tk-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tk-sub{font-size:15.5px;font-weight:800;color:#fff;line-height:1.4}
+.tk-meta{font-size:11.5px;color:var(--muted);margin-top:6px}
+.tk-badge{font-size:10.5px;font-weight:900;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.tk-open{background:rgba(58,214,165,.16);color:#7ff0bb;border:1px solid rgba(58,214,165,.35)}
+.tk-closed{background:rgba(148,163,184,.12);color:#93a2b5;border:1px solid rgba(148,163,184,.25)}
+.tk-bubble{max-width:82%;padding:13px 16px;border-radius:16px;margin-bottom:10px;font-size:13.5px;
+  line-height:1.65;word-break:break-word;white-space:pre-wrap}
+.tk-mine{background:linear-gradient(150deg,rgba(58,214,165,.16),rgba(58,214,165,.07));
+  border:1px solid rgba(58,214,165,.28);margin-left:auto;border-bottom-right-radius:6px}
+.tk-theirs{background:rgba(30,41,59,.6);border:1px solid rgba(148,163,184,.18);
+  border-bottom-left-radius:6px}
+.tk-who{font-size:10.5px;font-weight:900;letter-spacing:.06em;color:#7b8a9d;margin-bottom:5px}
+.tk-time{font-size:10px;color:#5d6b7e;margin-top:7px}
+.tk-img{display:block;max-width:100%;border-radius:12px;margin-top:9px;border:1px solid rgba(148,163,184,.2)}
+.tk-in,.tk-ta{width:100%;padding:11px 13px;border-radius:12px;background:rgba(9,13,20,.8);
+  border:1px solid var(--line);color:#e6edf7;font-size:13px;font-family:inherit;outline:none}
+.tk-in:focus,.tk-ta:focus{border-color:rgba(58,214,165,.45)}
+.tk-ta{min-height:92px;resize:vertical;line-height:1.6}
+</style>
+<div class="page-head" style="margin-bottom:16px">
+  <div>
+    <div class="page-title">문의</div>
+    <div class="page-sub">관리자와 1:1 문의 · 이미지 첨부 가능</div>
+  </div>
+</div>
+
+{% if ticket %}
+  <a href="/store/support" class="btn" style="margin-bottom:14px;display:inline-block">← 목록</a>
+  <div class="tk-card">
+    <div class="tk-row">
+      <div>
+        <div class="tk-sub">#{{ ticket.id }} · {{ ticket.subject }}</div>
+        <div class="tk-meta">{{ ticket.username }} · {{ ticket.created_at }}</div>
+      </div>
+      <span class="tk-badge {{ 'tk-open' if ticket.status=='open' else 'tk-closed' }}">{{ '진행중' if ticket.status=='open' else '종료됨' }}</span>
+    </div>
+  </div>
+
+  <div style="margin:16px 0 18px">
+    {% for m in messages %}
+      {% set mine = (m.sender == 'admin' and is_admin) or (m.sender == 'user' and not is_admin) %}
+      <div class="tk-bubble {{ 'tk-mine' if mine else 'tk-theirs' }}">
+        <div class="tk-who">{{ '관리자' if m.sender == 'admin' else m.sender_name }}</div>
+        {{ m.body }}
+        {% if m.has_img %}<img class="tk-img" src="/store/support/image/{{ m.id }}" alt="첨부" loading="lazy">{% endif %}
+        <div class="tk-time">{{ m.created_at }}</div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if ticket.status == 'open' %}
+  <form method="post" action="/store/support/{{ ticket.id }}/reply" enctype="multipart/form-data" class="tk-card">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea class="tk-ta" name="body" placeholder="메시지를 입력하세요" required></textarea>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+      <input type="file" name="image" accept="image/*" style="font-size:12px;color:var(--muted)">
+      <button class="btn btn-primary" style="margin-left:auto">보내기</button>
+      {% if is_admin %}
+      <button class="btn" formaction="/store/support/{{ ticket.id }}/close" formnovalidate
+              onclick="return confirm('문의를 종료할까요?')">문의 종료</button>
+      {% endif %}
+    </div>
+    {% if not is_admin %}<div class="tk-meta">종료는 관리자만 가능합니다.</div>{% endif %}
+  </form>
+  {% else %}
+  <div class="tk-card" style="text-align:center;color:var(--muted);font-size:13px">종료된 문의입니다. 새 문의를 열어주세요.</div>
+  {% endif %}
+
+{% else %}
+  <form method="post" action="/store/support/new" enctype="multipart/form-data" class="tk-card">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div style="font-size:13px;font-weight:800;margin-bottom:9px">새 문의</div>
+    <input class="tk-in" name="subject" placeholder="제목" required maxlength="80" style="margin-bottom:9px">
+    <textarea class="tk-ta" name="body" placeholder="문의 내용을 입력하세요" required></textarea>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+      <input type="file" name="image" accept="image/*" style="font-size:12px;color:var(--muted)">
+      <button class="btn btn-primary" style="margin-left:auto">문의 등록</button>
+    </div>
+  </form>
+
+  {% if tickets %}
+    {% for t in tickets %}
+      <a href="/store/support/{{ t.id }}" style="text-decoration:none;color:inherit;display:block">
+        <div class="tk-card">
+          <div class="tk-row">
+            <div>
+              <div class="tk-sub">#{{ t.id }} · {{ t.subject }}</div>
+              <div class="tk-meta">{{ t.username }} · {{ t.updated_at }}</div>
+            </div>
+            <span class="tk-badge {{ 'tk-open' if t.status=='open' else 'tk-closed' }}">{{ '진행중' if t.status=='open' else '종료됨' }}</span>
+          </div>
+        </div>
+      </a>
+    {% endfor %}
+  {% else %}
+    <div class="tk-card" style="text-align:center;color:var(--muted);font-size:13px">아직 문의가 없습니다.</div>
+  {% endif %}
+{% endif %}
+{% endif %}
 
 {% if page == 'logs' %}
 <style>

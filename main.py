@@ -1149,6 +1149,13 @@ def handle_deposit(amount, text, depositor=None):
                                    charge['depositor_name'], new_balance, topup_id=charge['id'])
         except Exception as _de:
             logger.error(f"[충전DM] 실패: {_de}")
+
+        # 충전 완료 앱 푸시 (웹/PWA)
+        try:
+            _push_to_users([str(charge['user_id'])], '포인트 충전완료',
+                           f"{int(amount):,}P 충전 완료 · 잔액 {int(new_balance):,}P")
+        except Exception as _pe:
+            logger.warning(f"[충전푸시] {_pe}")
         
         # (입금 로그는 _record_webhook_log가 디코 deposit_log_channel_id로 자동 미러링)
         
@@ -2260,8 +2267,86 @@ def api_admin_command():
             conn.commit()
             return jsonify({'success': True, 'message': '만료 쿠키 %d개 정리' % (cur.rowcount or 0)})
 
+        if cmd == '유저':
+            if not args:
+                return jsonify({'success': False, 'error': '사용법: /유저 <닉네임>'})
+            row = _user(args[0])
+            if not row:
+                return jsonify({'success': False, 'error': '유저를 찾을 수 없습니다.'})
+            uid = _uid(row)
+            bal = int(db.get_balance(uid) or 0)
+            o = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount),0) FROM orders WHERE user_id=?",
+                             (uid,)).fetchone()
+            try:
+                banned = conn.execute("SELECT IFNULL(banned,0) FROM store_accounts WHERE username=?",
+                                      (row['username'],)).fetchone()[0]
+            except Exception:
+                banned = 0
+            return jsonify({'success': True,
+                            'message': '%s · 잔액 %sP · 주문 %s건 · 누적 %sP · %s'
+                                       % (row['username'], format(bal, ','), o[0],
+                                          format(int(o[1] or 0), ','), '차단' if banned else '정상')})
+
+        if cmd == '주문':
+            try:
+                n = max(1, min(20, int(args[0]))) if args else 5
+            except Exception:
+                n = 5
+            rows = conn.execute("SELECT product_name, amount, username, created_at FROM orders "
+                                "ORDER BY id DESC LIMIT ?", (n,)).fetchall()
+            if not rows:
+                return jsonify({'success': True, 'message': '주문 없음'})
+            msg = ' | '.join('%s %sP(%s)' % (r['product_name'], format(int(r['amount'] or 0), ','),
+                                             r['username']) for r in rows)
+            return jsonify({'success': True, 'message': '최근 %d건 · %s' % (len(rows), msg[:900])})
+
+        if cmd == '재고':
+            rows = conn.execute("SELECT p.name, COUNT(k.id) AS n FROM products p "
+                                "LEFT JOIN keys k ON k.product_id=p.id AND k.used=0 "
+                                "AND IFNULL(k.invalid,0)=0 GROUP BY p.id ORDER BY n DESC").fetchall()
+            msg = ' | '.join('%s %d개' % (r['name'], r['n']) for r in rows) or '재고 없음'
+            return jsonify({'success': True, 'message': msg[:900]})
+
+        if cmd == '쿠폰':
+            if len(args) < 2:
+                return jsonify({'success': False, 'error': '사용법: /쿠폰 <코드> <금액> [최대사용]'})
+            code = args[0].upper()[:24]
+            try:
+                amt = int(args[1].replace(',', ''))
+                mx = int(args[2]) if len(args) > 2 else 0
+            except Exception:
+                return jsonify({'success': False, 'error': '금액 형식 오류'})
+            try:
+                conn.execute("INSERT INTO coupons (code, discount_amount, max_uses, used_count, active) "
+                             "VALUES (?,?,?,0,1)", (code, amt, mx))
+                conn.commit()
+            except Exception as e:
+                return jsonify({'success': False, 'error': '쿠폰 생성 실패: %s' % e})
+            return jsonify({'success': True, 'message': '쿠폰 %s 생성 · %sP 할인' % (code, format(amt, ','))})
+
+        if cmd in ('메시지', '쪽지'):
+            if len(args) < 2:
+                return jsonify({'success': False, 'error': '사용법: /메시지 <닉네임> <내용>'})
+            row = _user(args[0])
+            if not row:
+                return jsonify({'success': False, 'error': '유저를 찾을 수 없습니다.'})
+            body = ' '.join(args[1:])
+            _push_to_users([_uid(row)], '관리자 메시지', body)
+            return jsonify({'success': True, 'message': '%s 님에게 메시지 발송' % row['username']})
+
+        if cmd == '티켓':
+            try:
+                n = conn.execute("SELECT COUNT(*) FROM support_tickets WHERE status='open'").fetchone()[0]
+            except Exception:
+                n = 0
+            return jsonify({'success': True, 'message': '열린 문의 %s건 (/store/support)' % n})
+
+        if cmd in ('도움말', 'help', '?'):
+            return jsonify({'success': True,
+                            'message': '포인트·차감·유저·주문·재고·쿠폰·메시지·티켓·밴·해제·공지·할인·상태·만료정리'})
+
         return jsonify({'success': False,
-                        'error': '알 수 없는 명령: /%s (포인트·차감·밴·해제·공지·할인·상태·만료정리)' % cmd})
+                        'error': '알 수 없는 명령: /%s (/도움말)' % cmd})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
     finally:

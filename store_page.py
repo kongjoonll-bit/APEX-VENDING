@@ -2392,3 +2392,194 @@ def roulette_spin():
         logger.warning(f"[ROULETTE] 기록 실패: {e}")
     return jsonify({'success': True, 'index': idx, 'label': label, 'points': pts,
                     'message': ('%s 당첨! %sP 지급' % (label, format(pts, ','))) if pts else '아쉽게 꽝이에요'})
+
+
+# ============ 문의 티켓 ============
+def _tk_ensure():
+    conn = db.get_conn()
+    conn.execute("CREATE TABLE IF NOT EXISTS support_tickets ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, username TEXT, "
+                 "subject TEXT, status TEXT DEFAULT 'open', created_at TEXT DEFAULT CURRENT_TIMESTAMP, "
+                 "updated_at TEXT DEFAULT CURRENT_TIMESTAMP, closed_at TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS support_messages ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER, sender TEXT, sender_name TEXT, "
+                 "body TEXT, image BLOB, image_mime TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+    conn.commit()
+    return conn
+
+
+def _push_to_user(uid, title, body):
+    try:
+        import main as _m
+        _m._push_to_users([str(uid)], title, body)
+    except Exception as e:
+        logger.warning(f"[TICKET-PUSH] {e}")
+
+
+@BP.route('/support')
+def support_page():
+    me = _me()
+    if not me:
+        return redirect(url_for('store.page_login'))
+    is_admin = _is_admin_session()
+    uid = str(me['user_id'])
+    conn = _tk_ensure()
+    try:
+        if is_admin:
+            rows = conn.execute("SELECT * FROM support_tickets ORDER BY id DESC LIMIT 100").fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM support_tickets WHERE user_id=? ORDER BY id DESC LIMIT 100",
+                                (uid,)).fetchall()
+        tickets = [dict(r) for r in rows]
+    finally:
+        conn.close()
+    return render_template_string(
+        TEMPLATE, page='support', me=me, products=[], cats=[], rate=0, reviews=[],
+        fmt=_fmt, csrf=_csrf(), base=_base_url(),
+        err=request.args.get('err'), ok=request.args.get('ok'),
+        is_admin=is_admin, orders=[], deliveries=[], charges=[],
+        tickets=tickets, ticket=None, messages=[],
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/support/new', methods=['POST'])
+def support_new():
+    me = _me()
+    if not me:
+        return redirect(url_for('store.page_login'))
+    if not _check_csrf():
+        return redirect('/store/support?err=csrf')
+    subject = (request.form.get('subject') or '').strip()[:80]
+    body = (request.form.get('body') or '').strip()[:2000]
+    if not subject or not body:
+        return redirect('/store/support?err=need')
+    f = request.files.get('image')
+    img, mime = None, None
+    if f and f.filename:
+        data = f.read(2 * 1024 * 1024 + 1)
+        if len(data) <= 2 * 1024 * 1024:
+            img, mime = data, (f.mimetype or 'image/png')
+    conn = _tk_ensure()
+    try:
+        cur = conn.execute("INSERT INTO support_tickets (user_id, username, subject) VALUES (?,?,?)",
+                           (str(me['user_id']), me.get('username') or 'user', subject))
+        tid = cur.lastrowid
+        conn.execute("INSERT INTO support_messages (ticket_id, sender, sender_name, body, image, image_mime) "
+                     "VALUES (?,?,?,?,?,?)",
+                     (tid, 'user', me.get('username') or 'user', body, img, mime))
+        conn.commit()
+    finally:
+        conn.close()
+    _admin_push('새 문의', '#%s · %s' % (tid, subject))
+    return redirect('/store/support/%d?ok=new' % tid)
+
+
+@BP.route('/support/<int:tid>')
+def support_thread(tid):
+    me = _me()
+    if not me:
+        return redirect(url_for('store.page_login'))
+    is_admin = _is_admin_session()
+    conn = _tk_ensure()
+    try:
+        t = conn.execute("SELECT * FROM support_tickets WHERE id=?", (tid,)).fetchone()
+        if not t:
+            return redirect('/store/support?err=notfound')
+        if not is_admin and str(t['user_id']) != str(me['user_id']):
+            return redirect('/store/support?err=denied')
+        rows = conn.execute("SELECT id, sender, sender_name, body, (image IS NOT NULL) AS has_img, created_at "
+                            "FROM support_messages WHERE ticket_id=? ORDER BY id ASC", (tid,)).fetchall()
+        msgs = [dict(r) for r in rows]
+        ticket = dict(t)
+    finally:
+        conn.close()
+    return render_template_string(
+        TEMPLATE, page='support', me=me, products=[], cats=[], rate=0, reviews=[],
+        fmt=_fmt, csrf=_csrf(), base=_base_url(),
+        err=request.args.get('err'), ok=request.args.get('ok'),
+        is_admin=is_admin, orders=[], deliveries=[], charges=[],
+        tickets=[], ticket=ticket, messages=msgs,
+        kst=_kst().strftime('%Y.%m.%d %H:%M'))
+
+
+@BP.route('/support/<int:tid>/reply', methods=['POST'])
+def support_reply(tid):
+    me = _me()
+    if not me:
+        return redirect(url_for('store.page_login'))
+    if not _check_csrf():
+        return redirect('/store/support/%d?err=csrf' % tid)
+    is_admin = _is_admin_session()
+    body = (request.form.get('body') or '').strip()[:2000]
+    if not body:
+        return redirect('/store/support/%d?err=need' % tid)
+    f = request.files.get('image')
+    img, mime = None, None
+    if f and f.filename:
+        data = f.read(2 * 1024 * 1024 + 1)
+        if len(data) <= 2 * 1024 * 1024:
+            img, mime = data, (f.mimetype or 'image/png')
+    owner = ''
+    conn = _tk_ensure()
+    try:
+        t = conn.execute("SELECT user_id, status FROM support_tickets WHERE id=?", (tid,)).fetchone()
+        if not t:
+            return redirect('/store/support?err=notfound')
+        if t['status'] == 'closed':
+            return redirect('/store/support/%d?err=closed' % tid)
+        if not is_admin and str(t['user_id']) != str(me['user_id']):
+            return redirect('/store/support?err=denied')
+        conn.execute("INSERT INTO support_messages (ticket_id, sender, sender_name, body, image, image_mime) "
+                     "VALUES (?,?,?,?,?,?)",
+                     (tid, 'admin' if is_admin else 'user',
+                      '관리자' if is_admin else (me.get('username') or 'user'), body, img, mime))
+        conn.execute("UPDATE support_tickets SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (tid,))
+        conn.commit()
+        owner = str(t['user_id'])
+    finally:
+        conn.close()
+    if is_admin:
+        _push_to_user(owner, '문의 답변 도착', '#%d · %s' % (tid, body[:60]))
+    else:
+        _admin_push('문의 메시지', '#%d · %s' % (tid, body[:60]))
+    return redirect('/store/support/%d' % tid)
+
+
+@BP.route('/support/<int:tid>/close', methods=['POST'])
+def support_close(tid):
+    """관리자만 종료 가능"""
+    if not _is_admin_session():
+        return redirect('/store/support?err=denied')
+    if not _check_csrf():
+        return redirect('/store/support/%d?err=csrf' % tid)
+    owner = ''
+    conn = _tk_ensure()
+    try:
+        t = conn.execute("SELECT user_id FROM support_tickets WHERE id=?", (tid,)).fetchone()
+        owner = str(t['user_id']) if t else ''
+        conn.execute("UPDATE support_tickets SET status='closed', closed_at=CURRENT_TIMESTAMP WHERE id=?", (tid,))
+        conn.commit()
+    finally:
+        conn.close()
+    if owner:
+        _push_to_user(owner, '문의 종료', '#%d 문의가 종료되었습니다.' % tid)
+    return redirect('/store/support/%d' % tid)
+
+
+@BP.route('/support/image/<int:mid>')
+def support_image(mid):
+    me = _me()
+    if not me:
+        abort(403)
+    conn = _tk_ensure()
+    try:
+        row = conn.execute("SELECT m.image AS image, m.image_mime AS image_mime, t.user_id AS user_id "
+                           "FROM support_messages m JOIN support_tickets t ON t.id=m.ticket_id "
+                           "WHERE m.id=?", (mid,)).fetchone()
+    finally:
+        conn.close()
+    if not row or not row['image']:
+        abort(404)
+    if not _is_admin_session() and str(row['user_id']) != str(me['user_id']):
+        abort(403)
+    return send_file(io.BytesIO(row['image']), mimetype=row['image_mime'] or 'image/png', max_age=600)
