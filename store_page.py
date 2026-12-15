@@ -2394,6 +2394,25 @@ def roulette_spin():
                     'message': ('%s 당첨! %sP 지급' % (label, format(pts, ','))) if pts else '아쉽게 꽝이에요'})
 
 
+def _admin_me():
+    """관리자 패널 로그인만 한 경우에도 티켓 화면 사용 가능"""
+    name = str(db.get_setting('admin_username', 'kongqn0423') or 'kongqn0423')
+    uid = 'web:' + name.strip().lower()
+    try:
+        return db.get_or_create_user(uid, name)
+    except Exception:
+        return {'user_id': uid, 'username': name, 'balance': 0}
+
+
+def _me_or_admin():
+    me = _me()
+    if me:
+        return me
+    if _is_admin_session():
+        return _admin_me()
+    return None
+
+
 # ============ 문의 티켓 ============
 def _tk_ensure():
     conn = db.get_conn()
@@ -2418,7 +2437,7 @@ def _push_to_user(uid, title, body):
 
 @BP.route('/support')
 def support_page():
-    me = _me()
+    me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
     is_admin = _is_admin_session()
@@ -2444,7 +2463,7 @@ def support_page():
 
 @BP.route('/support/new', methods=['POST'])
 def support_new():
-    me = _me()
+    me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
     if not _check_csrf():
@@ -2476,7 +2495,7 @@ def support_new():
 
 @BP.route('/support/<int:tid>')
 def support_thread(tid):
-    me = _me()
+    me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
     is_admin = _is_admin_session()
@@ -2504,7 +2523,7 @@ def support_thread(tid):
 
 @BP.route('/support/<int:tid>/reply', methods=['POST'])
 def support_reply(tid):
-    me = _me()
+    me = _me_or_admin()
     if not me:
         return redirect(url_for('store.page_login'))
     if not _check_csrf():
@@ -2568,7 +2587,7 @@ def support_close(tid):
 
 @BP.route('/support/image/<int:mid>')
 def support_image(mid):
-    me = _me()
+    me = _me_or_admin()
     if not me:
         abort(403)
     conn = _tk_ensure()
