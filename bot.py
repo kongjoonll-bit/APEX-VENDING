@@ -4410,6 +4410,38 @@ class VendingCommands(commands.Cog):
             return True
         return db.is_admin(str(interaction.user.id))
     
+    # ============ 공개 명령어 ============
+
+    @app_commands.command(name="로블쿠키사이트", description="APEX 로블쿠키 공식 사이트 주소와 안내")
+    async def roblox_site(self, interaction: discord.Interaction):
+        base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').strip().rstrip('/')
+        site = base + '/store'
+        try:
+            color = brand_color('success')
+        except Exception:
+            color = 0x2ECC71
+        embed = discord.Embed(
+            title="🍪 APEX 로블쿠키 · 공식 스토어",
+            description=("로블록스 쿠키를 **24시간 자동 배송**으로 가장 빠르게 받아보세요.\n"
+                         "회원가입 후 포인트 충전 → 즉시 구매 · 즉시 배송"),
+            color=color,
+        )
+        embed.add_field(name="▸ 스토어", value=f"[지금 바로 입장하기]({site})", inline=False)
+        embed.add_field(name="▸ 주요 기능",
+                        value=("• 실시간 재고 확인\n"
+                               "• 24시간 자동 배송 (PIN 전달 페이지)\n"
+                               "• 후기 작성 시 포인트 지급\n"
+                               "• 쿠폰 · 할인 이벤트"),
+                        inline=False)
+        embed.add_field(name="▸ 주소", value=f"`{site}`", inline=False)
+        embed.set_footer(text="APEX VENDING · 24/7")
+        view = discord.ui.View()
+        try:
+            view.add_item(discord.ui.Button(label="사이트 열기", url=site, emoji="🛒"))
+        except Exception:
+            pass
+        await interaction.response.send_message(embed=embed, view=view)
+
     # ============ ADMIN COMMANDS ============
     
     @app_commands.command(name="문의패널", description="[관리자] 문의 패널을 현재 채널에 생성합니다")

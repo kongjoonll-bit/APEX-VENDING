@@ -323,6 +323,14 @@ def _is_admin_session():
         return False
 
 
+def _discord_link_off():
+    """사이트 디스코드 연동 사용 여부 (기본 OFF)"""
+    try:
+        return str(db.get_setting('discord_link_enabled', '0') or '0').strip().lower() not in ('1', 'true', 'on', 'yes')
+    except Exception:
+        return True
+
+
 def _me():
     uid = _uid()
     if not uid:
@@ -1368,6 +1376,8 @@ except Exception:
 @BP.route('/account/discord/request', methods=['POST'])
 @login_required
 def discord_link_request():
+    if _discord_link_off():
+        return redirect(url_for('store.me_page', err='discordoff'))
     """디스코드 ID 소유 확인용 인증코드를 DM으로 발송"""
     if not _check_csrf():
         abort(400)
@@ -1414,6 +1424,8 @@ def discord_link_request():
 @BP.route('/account/discord/verify', methods=['POST'])
 @login_required
 def discord_link_verify():
+    if _discord_link_off():
+        return redirect(url_for('store.me_page', err='discordoff'))
     """DM 인증코드 확인 → 연동 확정"""
     if not _check_csrf():
         abort(400)

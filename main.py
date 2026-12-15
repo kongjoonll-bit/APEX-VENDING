@@ -425,6 +425,8 @@ def ping_keeper():
 # ============ SAFE DISCORD SENDERS (로그 전송 실패 시 반드시 기록) ============
 def _admin_alert(text, mention='', webhook_event='alert', extra=None, dm=True):
     """관리자 알림 공통 (DM + 채널 + 웹훅/SMS)"""
+    if _dm_blocked():
+        return
     try:
         if str(db.get_setting('admin_stock_alert', '1') or '1').lower() in ('0', 'false', 'off', 'no'):
             return
@@ -470,8 +472,21 @@ def _admin_alert(text, mention='', webhook_event='alert', extra=None, dm=True):
         logger.warning(f"[ALERT] 웹훅 실패: {e}")
 
 
+
+def _dm_blocked():
+    """봇 DM/알림 일시중지 여부 (사이트 전용 모드)"""
+    try:
+        if str(db.get_setting('dm_paused', '0') or '0').strip().lower() in ('1', 'true', 'on', 'yes'):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _notify_restock_subscribers(product, added):
     """재입고 알림 신청자에게만 DM (카드 이미지 + 실시간 재고 링크)"""
+    if _dm_blocked():
+        return
     try:
         pid = (product or {}).get('id')
         conn = db.get_conn()
