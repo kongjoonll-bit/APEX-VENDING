@@ -2153,8 +2153,16 @@ def logs_page():
 
 # ============ 입고 알림 신청 / 웹푸시 ============
 def _ensure_vapid():
-    """VAPID 키 생성/조회 (DB 저장)"""
+    """VAPID 키 조회 (환경변수 우선 → DB → 신규 생성)
+
+    DB 복원/교체 시 키가 바뀌면 기존 구독이 전부 무효가 되므로,
+    운영 배포에서는 VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY 환경변수 사용을 권장.
+    """
     try:
+        env_pub = (os.getenv('VAPID_PUBLIC_KEY') or '').strip()
+        env_priv = (os.getenv('VAPID_PRIVATE_KEY') or '').strip()
+        if env_pub and env_priv:
+            return env_pub, env_priv
         pub = str(db.get_setting('vapid_public', '') or '').strip()
         priv = str(db.get_setting('vapid_private', '') or '').strip()
         if pub and priv:

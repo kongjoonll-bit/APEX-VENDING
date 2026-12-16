@@ -2022,38 +2022,140 @@ def api_db_upload():
 
 # ============ 전체 할인 / 전체 푸시 / 3분 리포트 ============
 def _push_to_users(uids, title, body, url=None):
-    """지정 유저들의 웹푸시 구독으로 발송"""
+    """지정 유저들의 웹푸시 구독으로 발송 (실패 사유 기록 + 만료 구독 자동 삭제)"""
+    import json as _json
+    diag = {'sent': 0, 'failed': 0, 'subs': 0, 'errors': [], 'vapid': False}
     try:
-        import json as _json
         import store_page as _sp
         pub, priv = _sp._ensure_vapid()
-        if not pub or not priv:
+        diag['vapid'] = bool(pub and priv)
+        if not diag['vapid']:
+            diag['errors'].append('VAPID 키 없음')
+            db.set_setting('push_last_error', 'VAPID 키 없음')
             return 0
         from pywebpush import webpush
         uids = [str(u) for u in uids if str(u).strip()]
         if not uids:
             return 0
         conn = db.get_conn()
-        qs = ",".join("?" * len(uids))
-        subs = conn.execute("SELECT endpoint, data FROM push_subs WHERE user_id IN (%s)" % qs,
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS push_subs ("
+                         "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, endpoint TEXT UNIQUE, "
+                         "data TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+            conn.commit()
+        except Exception:
+            pass
+        qs = ", ".join("?" * len(uids))
+        subs = conn.execute("SELECT id, endpoint, data FROM push_subs WHERE user_id IN (%s)" % qs,
                             tuple(uids)).fetchall()
         conn.close()
+        diag['subs'] = len(subs)
+        if not subs:
+            db.set_setting('push_last_error', '구독 없음 (알림 허용 필요)')
+            return 0
         base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
         payload = _json.dumps({'title': title, 'body': body, 'url': url or (base + '/store/')},
                               ensure_ascii=False)
-        sent = 0
+        dead = []
         for sub in subs:
             try:
                 webpush(subscription_info=_json.loads(sub['data']), data=payload,
                         vapid_private_key=priv,
-                        vapid_claims={'sub': 'mailto:admin@apex-cookie.shop'}, timeout=10)
-                sent += 1
-            except Exception:
-                pass
-        return sent
+                        vapid_claims={'sub': 'mailto:admin@apex-cookie.shop'},
+                        ttl=86400, headers={'Urgency': 'high'}, timeout=15)
+                diag['sent'] += 1
+            except Exception as e:
+                diag['failed'] += 1
+                code = getattr(getattr(e, 'response', None), 'status_code', 0) or 0
+                msg = '%s%s' % (('HTTP %s: ' % code) if code else '', str(e)[:160])
+                if len(diag['errors']) < 5:
+                    diag['errors'].append(msg)
+                if code in (404, 410):
+                    dead.append(sub['endpoint'])
+                logger.warning(f"[PUSH] 실패 code={code} {str(e)[:160]}")
+        if dead:
+            try:
+                conn = db.get_conn()
+                for ep in dead:
+                    conn.execute("DELETE FROM push_subs WHERE endpoint=?", (ep,))
+                conn.commit()
+                conn.close()
+                logger.info(f"[PUSH] 만료 구독 {len(dead)}개 삭제")
+            except Exception as e:
+                logger.warning(f"[PUSH] 구독 정리 실패: {e}")
+        db.set_setting('push_last_run', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+        db.set_setting('push_last_result', _json.dumps(
+            {'sent': diag['sent'], 'failed': diag['failed'], 'subs': diag['subs']}, ensure_ascii=False))
+        db.set_setting('push_last_error', ' / '.join(diag['errors']) if diag['errors'] else '')
+        return diag['sent']
     except Exception as e:
         logger.warning(f"[PUSH] {e}")
+        try:
+            db.set_setting('push_last_error', str(e)[:200])
+        except Exception:
+            pass
         return 0
+
+
+def _push_diag():
+    """푸시 상태 진단 (관리자/콘솔 공용)"""
+    out = {}
+    try:
+        import store_page as _sp
+        pub, priv = _sp._ensure_vapid()
+        out['vapid'] = bool(pub and priv)
+        out['vapid_pub'] = (pub or '')[:16] + '...' if pub else ''
+        conn = db.get_conn()
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS push_subs ("
+                         "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, endpoint TEXT UNIQUE, "
+                         "data TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+            conn.commit()
+        except Exception:
+            pass
+        try:
+            out['subs_total'] = conn.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0]
+        except Exception:
+            out['subs_total'] = 0
+        try:
+            admin_uids = _admin_uids()
+            qs = ", ".join("?" * len(admin_uids))
+            out['admin_subs'] = conn.execute(
+                "SELECT COUNT(*) FROM push_subs WHERE user_id IN (%s)" % qs,
+                tuple(admin_uids)).fetchone()[0]
+        except Exception:
+            out['admin_subs'] = 0
+        conn.close()
+        out['admin_uids'] = admin_uids
+        out['last_run'] = db.get_setting('push_last_run', '') or '-'
+        out['last_result'] = db.get_setting('push_last_result', '') or '-'
+        out['last_error'] = db.get_setting('push_last_error', '') or '-'
+    except Exception as e:
+        out['error'] = str(e)[:160]
+    return out
+
+
+@app.route('/api/push/diag')
+@login_required
+def api_push_diag():
+    return jsonify(_push_diag())
+
+
+@app.route('/api/push/test', methods=['POST'])
+@login_required
+def api_push_test():
+    data = request.get_json(silent=True) or {}
+    title = str(data.get('title') or '테스트 알림')[:60]
+    body = str(data.get('body') or '알림이 정상 동작합니다.')[:200]
+    sent = _push_to_users(_admin_uids(), title, body)
+    d = _push_diag()
+    if sent:
+        msg = '관리자 푸시 %d건 발송 성공' % sent
+        ok = True
+    else:
+        ok = False
+        msg = '발송 0건 · ' + (d.get('last_error') or '구독이 없습니다. 아래 [내 알림 구독]을 먼저 눌러주세요.')
+    return jsonify({'success': ok, 'message': msg, 'diag': d})
 
 
 def _admin_uids():
@@ -2284,7 +2386,22 @@ def api_admin_command():
         if cmd in ('명령어', '도움말', 'help', '?'):
             return jsonify({'success': True, 'message':
                             '/포인트 유저 1000 · /차감 유저 500 · /밴 유저 7 사유 · /해제 유저 · '
-                            '/공지 내용 · /할인 15 · /티켓 · /티켓삭제 번호 · /상태 · /쿠키검사'})
+                            '/공지 내용 · /할인 15 · /티켓 · /티켓삭제 번호 · /상태 · /쿠키검사 · /푸시 · /푸시테스트'})
+
+        if cmd in ('푸시', '푸시상태'):
+            d = _push_diag()
+            return jsonify({'success': True, 'message':
+                            'VAPID %s · 전체구독 %s · 관리자구독 %s · 마지막 %s · 오류: %s'
+                            % ('OK' if d.get('vapid') else '없음', d.get('subs_total'),
+                               d.get('admin_subs'), d.get('last_run'), (d.get('last_error') or '-')[:60])})
+
+        if cmd in ('푸시테스트', '푸시발송'):
+            body = ' '.join(args).strip() or '알림이 정상 동작합니다.'
+            sent = _push_to_users(_admin_uids(), '관리자 테스트 알림', body)
+            d = _push_diag()
+            if sent:
+                return jsonify({'success': True, 'message': '푸시 %d건 발송 성공' % sent})
+            return jsonify({'success': False, 'error': '발송 0건 · ' + (d.get('last_error') or '구독 없음')})
 
         if cmd in ('티켓', '문의'):
             rows = conn.execute(

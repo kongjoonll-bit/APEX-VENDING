@@ -3081,6 +3081,24 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                 </div>
             </div>
 
+
+            <div class="card">
+                <h3><i class="fas fa-bell"></i> 알림 푸시 상태</h3>
+                <div id="psLine" style="font-size:12px;line-height:1.9;opacity:.85;margin-bottom:10px">
+                    확인 중…
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-primary" onclick="psSubscribe()" style="font-size:12px">내 알림 구독</button>
+                    <button class="btn" onclick="psTest()" style="font-size:12px">테스트 발송</button>
+                    <button class="btn" onclick="psDiag()" style="font-size:12px">새로고침</button>
+                </div>
+                <div id="psOut" style="margin-top:9px;font-size:11.5px;line-height:1.7;color:#b9c7db;
+                     font-family:ui-monospace,Consolas,monospace"></div>
+                <p style="font-size:11px;opacity:.6;margin:9px 0 0;line-height:1.7">
+                    구독 0명이면 알림이 가지 않습니다. 이 기기에서 한 번만 [내 알림 구독]을 눌러주세요.
+                </p>
+            </div>
+
 <style id="settings-split-css">
   .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
     border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
@@ -3681,6 +3699,64 @@ async function runCmd(){
   log.scrollTop = log.scrollHeight;
   while(log.children.length > 60) log.removeChild(log.firstChild);
 }
+</script>
+
+<script id="push-js">
+function psMsg(t, ok){
+  var o = document.getElementById('psOut');
+  o.textContent = (ok === false ? '✖ ' : '✔ ') + t;
+  o.style.color = ok === false ? '#ff9f9f' : '#b9c7db';
+}
+function psRender(d){
+  var l = document.getElementById('psLine');
+  if(!d){ l.textContent = '상태 조회 실패'; return; }
+  l.innerHTML = 'VAPID: ' + (d.vapid ? '정상' : '<b style="color:#ff9f9f">없음</b>')
+    + ' · 전체 구독: <b>' + (d.subs_total||0) + '</b>'
+    + ' · 관리자 구독: <b>' + (d.admin_subs||0) + '</b>'
+    + '<br>마지막 발송: ' + (d.last_run||'-')
+    + ' · 결과: ' + (d.last_result||'-')
+    + ((d.last_error && d.last_error !== '-') ? '<br>오류: <span style="color:#ff9f9f">' + d.last_error + '</span>' : '');
+}
+async function psDiag(){
+  try{
+    var r = await fetch('/api/push/diag', {credentials:'same-origin'});
+    psRender(await r.json());
+  }catch(e){ psMsg('진단 실패: ' + e, false); }
+}
+async function psSubscribe(){
+  try{
+    if(!('serviceWorker' in navigator) || !('PushManager' in window)){
+      psMsg('이 브라우저는 푸시를 지원하지 않습니다', false); return;
+    }
+    var perm = Notification.permission;
+    if(perm !== 'granted') perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ psMsg('알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.', false); return; }
+    var reg = await navigator.serviceWorker.register('/static/sw.js');
+    await navigator.serviceWorker.ready;
+    var kd = await (await fetch('/store/push/key', {credentials:'same-origin'})).json();
+    if(!kd.key){ psMsg('VAPID 키를 받지 못했습니다', false); return; }
+    var raw = atob(kd.key.replace(/-/g,'+').replace(/_/g,'/'));
+    var arr = new Uint8Array(raw.length);
+    for(var i=0;i<raw.length;i++) arr[i] = raw.charCodeAt(i);
+    var sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: arr});
+    var r2 = await fetch('/store/push/subscribe', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(sub)});
+    var j2 = await r2.json();
+    if(j2.success){ psMsg('구독 완료! 이제 알림이 옵니다.'); psDiag(); }
+    else psMsg('구독 저장 실패: ' + (j2.error||''), false);
+  }catch(e){ psMsg('구독 실패: ' + e, false); }
+}
+async function psTest(){
+  try{
+    var r = await fetch('/api/push/test', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({})});
+    var j = await r.json();
+    psMsg(j.message || '', !!j.success);
+    if(j.diag) psRender(j.diag);
+  }catch(e){ psMsg('테스트 실패: ' + e, false); }
+}
+document.addEventListener('DOMContentLoaded', psDiag);
 </script>
 </body>
 </html>
