@@ -174,8 +174,11 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
 <div id="splash" role="status" aria-label="로딩중">
   <div class="sp-wrap">
-    <div class="sp-brand">APEX <span>로블쿠키</span></div>
-    <div class="sp-sub">ROBLOX COOKIE STORE</div>
+    <div class="sp-line">
+      <div class="sp-brand">APEX <span>로블쿠키</span></div>
+      <span class="sp-sep"></span>
+      <div class="sp-sub">ROBLOX COOKIE STORE</div>
+    </div>
     <div class="sp-bar"><i></i></div>
     <div class="sp-pct"><b id="spPct">0</b>%</div>
   </div>
@@ -194,15 +197,28 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
 }
 50%{transform:translateY(-5px) scale(1.04)}}
-.sp-brand{margin-top:0;font-size:22px;font-weight:900;letter-spacing:-.03em;color:#fff;
-  display:inline-flex;align-items:baseline;gap:8px}
+
+    .sp-line{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap}
+    .sp-brand{font-size:clamp(36px,6.6vw,68px);font-weight:900;letter-spacing:-.045em;
+      color:#fff;line-height:1;white-space:nowrap;
+      animation:spIn .8s cubic-bezier(.2,.75,.25,1) both}
+    .sp-sep{width:1px;height:30px;background:rgba(148,163,184,.32);
+      animation:spFade .9s ease .25s both}
 .sp-brand span{background:linear-gradient(100deg,#8ef0c9,#f0c75e);-webkit-background-clip:text;background-clip:text;color:transparent}
-.sp-sub{margin-top:7px;font-size:9.5px;font-weight:900;letter-spacing:.34em;color:#5d6b7e}
+    .sp-sub{font-size:clamp(9px,1.1vw,12px);font-weight:900;letter-spacing:.42em;
+      color:#7d8b9e;white-space:nowrap;animation:spFade .9s ease .3s both}
+    @media(max-width:560px){
+      .sp-line{flex-direction:column;gap:9px}
+      .sp-sep{display:none}
+      .sp-brand{font-size:clamp(30px,10vw,44px)}
+      .sp-sub{letter-spacing:.34em}
+    }
+    @keyframes spFade{from{opacity:0}to{opacity:1}}
 .sp-bar{width:168px;height:3px;margin:20px auto 0;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
 .sp-bar i{display:block;width:36%;height:100%;border-radius:99px;
   background:linear-gradient(90deg,#3ad6a5,#8ef0c9,#f0c75e);animation:spBar 1.15s ease-in-out infinite}
 @keyframes spBar{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
-.sp-pct{margin-top:10px;font-size:11px;font-weight:900;letter-spacing:.08em;color:#7b8a9d;
+.sp-pct{margin-top:12px;font-size:12.5px;font-weight:900;letter-spacing:.1em;color:#8592a5;
   font-variant-numeric:tabular-nums}
 .sp-pct b{color:#8ef0c9}
 @media(prefers-reduced-motion:reduce){ #splash *{animation:none!important}}
