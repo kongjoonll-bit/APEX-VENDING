@@ -174,20 +174,6 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 
 <div id="splash" role="status" aria-label="로딩중">
   <div class="sp-wrap">
-    <div class="sp-orb">
-      <span class="sp-ring"></span>
-      <span class="sp-ring sp2"></span>
-      <svg viewBox="0 0 64 64" class="sp-logo" aria-hidden="true">
-        <defs>
-          <linearGradient id="spg" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stop-color="#8ef0c9"/><stop offset="55%" stop-color="#3ad6a5"/>
-            <stop offset="100%" stop-color="#f0c75e"/>
-          </linearGradient>
-        </defs>
-        <path d="M32 9 L54 57 H41 L32 34 L23 57 H10 Z" fill="url(#spg)"/>
-        <rect x="20" y="42" width="24" height="7" rx="3.5" fill="#f5c64a"/>
-      </svg>
-    </div>
     <div class="sp-brand">APEX <span>로블쿠키</span></div>
     <div class="sp-sub">ROBLOX COOKIE STORE</div>
     <div class="sp-bar"><i></i></div>
@@ -205,17 +191,10 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 @keyframes spAurora{50%{transform:translate3d(0,-18px,0) scale(1.06)}}
 .sp-wrap{position:relative;text-align:center;animation:spIn .7s cubic-bezier(.2,.7,.2,1) both}
 @keyframes spIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.sp-orb{position:relative;width:112px;height:112px;margin:0 auto 20px;display:grid;place-items:center}
-.sp-ring{position:absolute;inset:0;border-radius:50%;
-  background:conic-gradient(from 0deg,rgba(58,214,165,.9),transparent 32%,rgba(240,199,94,.85),transparent 66%,rgba(58,214,165,.9));
-  -webkit-mask:radial-gradient(circle,transparent 56%,#000 57%);mask:radial-gradient(circle,transparent 56%,#000 57%);
-  animation:spSpin 2.4s linear infinite}
-.sp-ring.sp2{inset:9px;animation-duration:3.8s;animation-direction:reverse;opacity:.55}
-@keyframes spSpin{to{transform:rotate(360deg)}}
-.sp-logo{width:56px;height:56px;position:relative;filter:drop-shadow(0 8px 26px rgba(58,214,165,.5));
-  animation:spFloat 2.6s ease-in-out infinite}
-@keyframes spFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.04)}}
-.sp-brand{margin-top:2px;font-size:22px;font-weight:900;letter-spacing:-.03em;color:#fff;
+
+}
+50%{transform:translateY(-5px) scale(1.04)}}
+.sp-brand{margin-top:0;font-size:22px;font-weight:900;letter-spacing:-.03em;color:#fff;
   display:inline-flex;align-items:baseline;gap:8px}
 .sp-brand span{background:linear-gradient(100deg,#8ef0c9,#f0c75e);-webkit-background-clip:text;background-clip:text;color:transparent}
 .sp-sub{margin-top:7px;font-size:9.5px;font-weight:900;letter-spacing:.34em;color:#5d6b7e}
@@ -919,6 +898,33 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   </div>
 {% endif %}
 {% endif %}
+
+{% endif %}
+
+{% if page == 'me' %}
+  <div class="sec-head" style="margin-top:24px">
+    <div><h2>구매한 쿠키</h2><p>PIN을 입력하면 쿠키 파일을 열 수 있습니다</p></div>
+  </div>
+  {% if deliveries %}
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
+    {% for d in deliveries %}
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <b style="font-size:13.5px;color:#eaf1fa">{{ d.product_name }}</b>
+        <span style="font-size:10.5px;color:var(--muted)">{{ d.created_at[5:16] }}</span>
+      </div>
+      <div style="margin-top:9px;font-size:11.5px;color:var(--muted)">
+        결제 {{ fmt(d.amount) }}P
+        <span style="margin-left:8px">PIN <b style="color:#f0c75e;letter-spacing:.16em">{{ d.pin }}</b></span>
+      </div>
+      <a class="btn btn-primary" href="/p/{{ d.token }}"
+         style="margin-top:12px;display:block;text-align:center;font-size:12.5px">PIN 입력하고 열기</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="box" style="text-align:center;color:var(--muted);font-size:12.5px">구매한 쿠키가 없습니다.</div>
+  {% endif %}
 {% endif %}
 
 {% if page == 'logs' %}
