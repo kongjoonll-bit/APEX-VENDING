@@ -359,63 +359,63 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   {% if cstats is defined %}
   <section class="ckx" data-last="{{ ck_last_ts }}" data-interval="{{ ck_interval }}">
     <style>
-    .ckx{margin:16px 0 4px;border-radius:20px;overflow:hidden;position:relative;
-      background:linear-gradient(135deg,rgba(17,25,36,.92),rgba(9,13,20,.96));
-      border:1px solid rgba(148,163,184,.16);box-shadow:0 18px 44px rgba(0,0,0,.35)}
-    .ckx:before{content:'';position:absolute;inset:0;pointer-events:none;
-      background:radial-gradient(120% 90% at 8% 0%,rgba(58,214,165,.16),transparent 58%),
-                 radial-gradient(90% 80% at 100% 100%,rgba(139,92,246,.14),transparent 60%)}
-    .ckx-in{position:relative;display:flex;align-items:center;gap:18px;padding:15px 18px;flex-wrap:wrap}
-    .ckx-live{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:900;
-      letter-spacing:.14em;color:#7ff0bb;background:rgba(58,214,165,.1);border:1px solid rgba(58,214,165,.28);
-      padding:5px 10px;border-radius:99px;white-space:nowrap}
-    .ckx-dot{width:6px;height:6px;border-radius:50%;background:#3ad6a5;box-shadow:0 0 0 0 rgba(58,214,165,.6);
-      animation:ckxPulse 2s infinite}
-    @keyframes ckxPulse{70%{box-shadow:0 0 0 7px rgba(58,214,165,0)}100%{box-shadow:0 0 0 0 rgba(58,214,165,0)}}
-    .ckx-grid{display:flex;gap:22px;flex:1;flex-wrap:wrap}
-    .ckx-cell{min-width:86px}
-    .ckx-n{font-size:19px;font-weight:900;letter-spacing:-.5px;color:#fff;font-variant-numeric:tabular-nums;
-      display:flex;align-items:baseline;gap:4px}
-    .ckx-n small{font-size:10.5px;font-weight:800;letter-spacing:.02em}
-    .ckx-k{font-size:10.5px;color:#6e7d90;margin-top:2px;letter-spacing:.02em}
-    .ckx-ok{color:#8ef0c9}
-    .ckx-bad{color:#ff9f9f}
-    .ckx-idle{color:#b9c7db}
-    .ckx-timer{font-size:10.5px;color:#7b8a9d;margin-top:2px;font-variant-numeric:tabular-nums}
-    .ckx-timer b{color:#f0c75e;font-size:12.5px}
-    .ckx-bar{height:3px;background:rgba(148,163,184,.14);position:relative;overflow:hidden}
-    .ckx-bar i{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:2px;
-      background:linear-gradient(90deg,#3ad6a5,#8ef0c9,#f0c75e);transition:width 1s linear}
-    @media(max-width:640px){
-      .ckx-in{padding:13px 14px;gap:12px}
-      .ckx-grid{gap:14px 18px;width:100%}
-      .ckx-n{font-size:17px}
-      .ckx-live{width:100%;justify-content:center}
+    .ckx{margin:16px 0 2px;border-radius:18px;border:1px solid rgba(148,163,184,.18);
+      background:linear-gradient(180deg,rgba(22,28,41,.88),rgba(12,15,23,.92));
+      backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);overflow:hidden}
+    .ckx-head{display:flex;align-items:center;gap:8px;padding:13px 20px 0}
+    .ckx-dot{width:5px;height:5px;border-radius:50%;background:#3ad6a5;opacity:.9;
+      box-shadow:0 0 0 0 rgba(58,214,165,.5);animation:ckxPulse 2.4s infinite}
+    @keyframes ckxPulse{70%{box-shadow:0 0 0 6px rgba(58,214,165,0)}100%{box-shadow:0 0 0 0 rgba(58,214,165,0)}}
+    .ckx-t{font-size:10px;letter-spacing:.13em;font-weight:800;color:#8b96a8}
+    .ckx-row{display:flex;align-items:center;padding:8px 20px 15px}
+    .ckx-c{padding:0 22px;min-width:0}
+    .ckx-c:first-child{padding-left:0}
+    .ckx-c+.ckx-c{border-left:1px solid rgba(148,163,184,.14)}
+    .ckx-v{font-size:22px;font-weight:900;letter-spacing:-.03em;color:#d5c8ff;line-height:1.1;
+      font-variant-numeric:tabular-nums}
+    .ckx-k{font-size:10px;letter-spacing:.13em;font-weight:800;color:#8b96a8;margin-top:4px;white-space:nowrap}
+    .ckx-right{margin-left:auto;text-align:right;padding-left:18px}
+    .ckx-time{font-size:12.5px;font-weight:800;color:#dbe3ee;line-height:1.2;font-variant-numeric:tabular-nums}
+    .ckx-time b{font-weight:900}
+    .ckx-sub{font-size:10px;letter-spacing:.13em;font-weight:800;color:#8b96a8;margin-top:4px}
+    .ckx-bar{height:2px;background:rgba(148,163,184,.12);position:relative;overflow:hidden}
+    .ckx-bar i{position:absolute;left:0;top:0;bottom:0;width:0%;
+      background:linear-gradient(90deg,rgba(58,214,165,.75),rgba(196,181,253,.75));transition:width 1s linear}
+    @media(max-width:820px){
+      .ckx-head{padding:12px 16px 0}
+      .ckx-row{flex-wrap:wrap;row-gap:12px;padding:8px 16px 14px}
+      .ckx-c{flex:1 1 42%;padding:0;border-left:0!important}
+      .ckx-c:nth-child(3){padding-top:2px}
+      .ckx-v{font-size:17px}
+      .ckx-k{font-size:9.5px}
+      .ckx-right{margin-left:0;text-align:left;width:100%;padding:4px 0 0;
+        border-top:1px solid rgba(148,163,184,.12);margin-top:2px;padding-top:10px}
     }
     </style>
-    <div class="ckx-in">
-      <span class="ckx-live"><span class="ckx-dot"></span>AUTO CHECK</span>
-      <div class="ckx-grid">
-        <div class="ckx-cell">
-          <div class="ckx-n ckx-ok">{{ cstats.valid }}<small>개</small></div>
-          <div class="ckx-k">유효 쿠키</div>
-        </div>
-        <div class="ckx-cell">
-          <div class="ckx-n ckx-bad">{{ cstats.invalid }}<small>개</small></div>
-          <div class="ckx-k">무효 쿠키</div>
-        </div>
-        <div class="ckx-cell">
-          <div class="ckx-n ckx-idle">{{ cstats.unchecked }}<small>개</small></div>
-          <div class="ckx-k">검사 대기</div>
-        </div>
-        <div class="ckx-cell">
-          <div class="ckx-n" style="color:#f0c75e">{{ cstats.sellable }}<small>개</small></div>
-          <div class="ckx-k">즉시 판매 가능</div>
-        </div>
+    <div class="ckx-head">
+      <span class="ckx-dot"></span>
+      <span class="ckx-t">쿠키 실시간 검사 · {{ (ck_interval // 60) }}분마다 자동</span>
+    </div>
+    <div class="ckx-row">
+      <div class="ckx-c">
+        <div class="ckx-v">{{ cstats.valid }}</div>
+        <div class="ckx-k">유효 쿠키</div>
       </div>
-      <div class="ckx-cell" style="margin-left:auto">
-        <div class="ckx-timer"><b id="ckxNext">--:--</b> 후 재검사 · {{ (ck_interval // 60) }}분 주기</div>
-        <div class="ckx-k">마지막 검사 자동 갱신</div>
+      <div class="ckx-c">
+        <div class="ckx-v">{{ cstats.invalid }}</div>
+        <div class="ckx-k">무효 쿠키</div>
+      </div>
+      <div class="ckx-c">
+        <div class="ckx-v">{{ cstats.unchecked }}</div>
+        <div class="ckx-k">검사 대기</div>
+      </div>
+      <div class="ckx-c">
+        <div class="ckx-v">{{ cstats.sellable }}</div>
+        <div class="ckx-k">판매 가능</div>
+      </div>
+      <div class="ckx-right">
+        <div class="ckx-time"><b id="ckxNext">--:--</b> 후 재검사</div>
+        <div class="ckx-sub">마지막 결과 자동 갱신</div>
       </div>
     </div>
     <div class="ckx-bar"><i id="ckxBar"></i></div>
@@ -433,7 +433,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       var base = last > 0 ? last : now;
       var left = iv - ((now - base) % iv);
       if(left <= 0 || left > iv) left = iv;
-      el.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+      if(el) el.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
       if(bar) bar.style.width = Math.max(2, Math.min(100, ((iv - left) / iv) * 100)).toFixed(1) + '%';
     }
     tick(); setInterval(tick, 1000);
