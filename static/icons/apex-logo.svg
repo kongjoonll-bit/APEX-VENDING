@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="APEX">
+  <defs>
+    <linearGradient id="apexA" x1="0.05" y1="1" x2="1" y2="0.05">
+      <stop offset="0%" stop-color="#7b46ff"/>
+      <stop offset="46%" stop-color="#4f6bff"/>
+      <stop offset="100%" stop-color="#35d7f6"/>
+    </linearGradient>
+    <linearGradient id="apexBar" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#ffd964"/>
+      <stop offset="100%" stop-color="#ffb01c"/>
+    </linearGradient>
+    <linearGradient id="apexHat" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#ff6464"/>
+      <stop offset="100%" stop-color="#c41228"/>
+    </linearGradient>
+    <radialGradient id="apexPom" cx="0.36" cy="0.32" r="0.8">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dfe6f2"/>
+    </radialGradient>
+    <filter id="apexSoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.55  0 0 0 0 1  0 0 0 0.55 0" result="g"/>
+      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- A -->
+  <path d="M100 34 L167 175 H131 L100 104 L69 175 H33 Z" fill="url(#apexA)" filter="url(#apexSoft)"/>
+
+  <!-- gold bar -->
+  <rect x="63" y="118" width="74" height="17" rx="8.5" fill="url(#apexBar)"/>
+
+  <!-- santa hat -->
+  <path d="M104 44c-14-16-38-20-55-6-11 9-14 24-8 36 5 11 16 16 28 16h35V44z" fill="url(#apexHat)"/>
+  <path d="M44 82c14-8 34-9 50-3 6 2 10 6 12 11-16-5-38-5-54 1-3 1-5 3-6 5-4-4-5-9-2-14z" fill="#f4f7fc"/>
+  <path d="M52 88c15-5 33-5 46-1 4 2 7 4 8 7-14-5-34-5-50 0-3 1-5 2-6 4-1-4 0-7 2-10z" fill="#ffffff" opacity="0.92"/>
+  <circle cx="44" cy="92" r="11" fill="url(#apexPom)"/>
+</svg>
