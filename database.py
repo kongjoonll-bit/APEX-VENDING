@@ -780,10 +780,9 @@ def get_available_key(product_id):
     c = conn.cursor()
     c.execute(
         'SELECT * FROM keys WHERE product_id=? AND used=0 AND IFNULL(invalid, 0)=0 '
-        'AND (IFNULL(file_size, 0)=0 OR (cookie_checked_at IS NOT NULL '
-        '     AND cookie_checked_at >= datetime(\'now\', ?))) '
+        'AND IFNULL(cookie_valid, 1)=1 '
         'ORDER BY id LIMIT 1',
-        (product_id, '-%d minutes' % cookie_max_age_minutes())
+        (product_id,)
     )
     row = c.fetchone()
     conn.close()
@@ -797,11 +796,9 @@ def get_keys(product_id=None, used=None):
                "IFNULL(invalid, 0) AS invalid, cookie_valid, cookie_username, cookie_user_id, "
                "cookie_checked_at, cookie_error, "
                "CASE WHEN IFNULL(file_size, 0) > 0 THEN 1 ELSE 0 END AS is_file, "
-               "CASE WHEN used=0 AND IFNULL(invalid, 0)=0 "
-               "          AND (IFNULL(file_size, 0)=0 OR (cookie_checked_at IS NOT NULL "
-               "               AND cookie_checked_at >= datetime('now', ?))) "
+               "CASE WHEN used=0 AND IFNULL(invalid, 0)=0 AND IFNULL(cookie_valid, 1)=1 "
                "     THEN 1 ELSE 0 END AS sellable")
-    params = ['-%d minutes' % cookie_max_age_minutes()]
+    params = []
     query = 'SELECT %s FROM keys' % columns
     where = []
     if product_id:
@@ -844,9 +841,8 @@ def count_available_keys(product_id):
     c = conn.cursor()
     c.execute(
         'SELECT COUNT(*) as cnt FROM keys WHERE product_id=? AND used=0 AND IFNULL(invalid, 0)=0 '
-        'AND (IFNULL(file_size, 0)=0 OR (cookie_checked_at IS NOT NULL '
-        '     AND cookie_checked_at >= datetime(\'now\', ?)))',
-        (product_id, '-%d minutes' % cookie_max_age_minutes())
+        'AND IFNULL(cookie_valid, 1)=1',
+        (product_id,)
     )
     row = c.fetchone()
     conn.close()
@@ -934,6 +930,17 @@ def set_key_invalid(key_id, invalid=True):
     conn.commit()
     conn.close()
 
+def repair_wrongly_invalidated():
+    """검사시각 기준으로 잘못 invalid=1 처리된 재고를 복구 (cookie_valid IS NULL)"""
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("UPDATE keys SET invalid=0 WHERE IFNULL(invalid,0)=1 AND cookie_valid IS NULL")
+    n = c.rowcount or 0
+    conn.commit()
+    conn.close()
+    return n
+
+
 def count_cookie_status(product_id=None):
     """쿠키 재고 현황 집계 (미사용 파일 재고 기준)"""
     conn = get_conn()
@@ -942,10 +949,9 @@ def count_cookie_status(product_id=None):
              'SUM(CASE WHEN IFNULL(invalid,0)=1 THEN 1 ELSE 0 END) AS invalid, '
              'SUM(CASE WHEN IFNULL(cookie_valid,1)=1 AND IFNULL(invalid,0)=0 THEN 1 ELSE 0 END) AS valid, '
              'SUM(CASE WHEN cookie_valid IS NULL THEN 1 ELSE 0 END) AS unchecked, '
-             'SUM(CASE WHEN IFNULL(invalid,0)=0 AND cookie_checked_at IS NOT NULL '
-             '         AND cookie_checked_at >= datetime(\'now\', ?) THEN 1 ELSE 0 END) AS sellable '
+             'SUM(CASE WHEN IFNULL(invalid,0)=0 AND IFNULL(cookie_valid,1)=1 THEN 1 ELSE 0 END) AS sellable '
              'FROM keys WHERE used=0 AND IFNULL(file_size, 0) > 0')
-    params = ['-%d minutes' % cookie_max_age_minutes()]
+    params = []
     if product_id:
         query += ' AND product_id=?'
         params.append(product_id)
@@ -2331,7 +2337,8 @@ def count_sellable_keys(product_id):
         c = conn.cursor()
         c.execute(
             "SELECT COUNT(*) AS n FROM keys WHERE product_id = ? "
-            "AND IFNULL(used,0) = 0 AND IFNULL(invalid,0) = 0", (int(product_id),))
+            "AND IFNULL(used,0) = 0 AND IFNULL(invalid,0) = 0 AND IFNULL(cookie_valid,1) = 1",
+            (int(product_id),))
         row = c.fetchone()
         conn.close()
         return int(row['n']) if row else 0

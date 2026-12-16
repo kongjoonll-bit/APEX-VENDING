@@ -2119,48 +2119,96 @@ def api_push_all():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-def _cookie_expire_loop():
-    """3분마다 쿠키 유효성(검사시각) 점검 → 만료/무효 재고는 판매 제외 (알림 없음)"""
-    time.sleep(60)
+def _cookie_check_loop():
+    """3분마다 실제 로블록스 쿠키 유효성 검사 → 유효/무효 갱신 (검사시각 기준 판정 금지)"""
+    import json as _json
+    import roblox_cookie as cookie_util
+    time.sleep(45)
     while True:
         try:
-            if str(db.get_setting('cookie_autocheck_web', '1') or '1').lower() in ('1', 'true', 'on'):
+            enabled = str(db.get_setting('cookie_autocheck_web', '1') or '1').lower() in ('1', 'true', 'on', 'yes')
+            if enabled:
                 try:
-                    age = int(db.cookie_max_age_minutes())
+                    batch = int(str(db.get_setting('cookie_check_batch', '60') or 60))
                 except Exception:
-                    age = 10
-                conn = db.get_conn()
-                try:
-                    exp = conn.execute(
-                        "SELECT p.name AS name, COUNT(*) AS n FROM keys k "
-                        "JOIN products p ON p.id=k.product_id "
-                        "WHERE k.used=0 AND k.file_size>0 AND IFNULL(k.invalid,0)=0 "
-                        "AND k.cookie_checked_at IS NOT NULL "
-                        "AND k.cookie_checked_at < datetime('now', ?) "
-                        "GROUP BY p.name", ('-%d minutes' % age,)).fetchall()
-                    conn.execute("UPDATE keys SET invalid=1 WHERE used=0 AND file_size>0 "
-                                 "AND cookie_checked_at IS NOT NULL "
-                                 "AND cookie_checked_at < datetime('now', ?)", ('-%d minutes' % age,))
-                    conn.commit()
-                    if exp:
-                        msg = '만료된 쿠키: ' + ', '.join('%s %s개' % (r['name'], r['n']) for r in exp[:8])
-                        try:
-                            _push_to_users(_admin_uids(), '만료 쿠키 발생', msg)
-                        except Exception:
-                            pass
-                except Exception as e:
-                    logger.warning(f"[COOKIE-CHECK] {e}")
-                conn.close()
+                    batch = 60
+                batch = max(1, min(batch, 200))
+                items = db.get_unused_file_keys(limit=batch)
+                stat = {'total': len(items), 'valid': 0, 'invalid': 0, 'unknown': 0, 'bad': []}
+                for it in items:
+                    raw = it.get('file_data')
+                    try:
+                        text = bytes(raw).decode('utf-8', 'ignore') if raw else ''
+                    except Exception:
+                        text = ''
+                    cookie_value = cookie_util.extract_cookie(text)
+                    if not cookie_value:
+                        db.set_key_cookie_status(it['id'], None, error='쿠키 없음', not_cookie=True)
+                        stat['unknown'] += 1
+                        continue
+                    try:
+                        res = cookie_util.check_cookie(cookie_value)
+                    except Exception as e:
+                        res = {'valid': None, 'error': str(e)[:120]}
+                    valid = res.get('valid')
+                    db.set_key_cookie_status(
+                        it['id'], valid,
+                        username=res.get('username', ''), user_id=res.get('user_id', ''),
+                        error=res.get('error', ''), touch_time=(valid is not None))
+                    if valid is True:
+                        stat['valid'] += 1
+                    elif valid is False:
+                        stat['invalid'] += 1
+                        if not it.get('invalid'):
+                            stat['bad'].append({'id': it['id'], 'product_id': it.get('product_id')})
+                    else:
+                        stat['unknown'] += 1
+                    time.sleep(0.7)
+
+                db.set_setting('cookie_last_check_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+                db.set_setting('cookie_last_summary', _json.dumps(
+                    {'valid': stat['valid'], 'invalid': stat['invalid'],
+                     'unknown': stat['unknown'], 'checked': stat['total']}, ensure_ascii=False))
+                logger.info("[쿠키검사] 검사 %d · 유효 %d · 무효 %d · 판단불가 %d"
+                            % (stat['total'], stat['valid'], stat['invalid'], stat['unknown']))
+                if stat['bad']:
+                    conn = db.get_conn()
+                    try:
+                        names = []
+                        for b in stat['bad'][:8]:
+                            r = conn.execute("SELECT name FROM products WHERE id=?", (b['product_id'],)).fetchone()
+                            names.append((r['name'] if r else '상품'))
+                    finally:
+                        conn.close()
+                    try:
+                        _push_to_users(_admin_uids(), '무효 쿠키 감지',
+                                      '무효 %d개 → 판매 제외: %s' % (len(stat['bad']), ', '.join(names)))
+                    except Exception:
+                        pass
         except Exception as e:
-            logger.warning(f"[COOKIE-CHECK] loop: {e}")
-        time.sleep(180)
+            logger.warning(f"[쿠키검사] loop: {e}")
+        try:
+            mins = float(str(db.get_setting('cookie_check_minutes', '3') or 3))
+        except Exception:
+            mins = 3.0
+        time.sleep(max(60.0, min(mins, 1440.0) * 60))
+
+
+# 잘못 무효 처리된 재고 1회 복구 (검사시각 기준 오판 복구)
+try:
+    if str(db.get_setting('cookie_repair_v1', '0')) != '1':
+        _n = db.repair_wrongly_invalidated()
+        db.set_setting('cookie_repair_v1', '1')
+        logger.info(f"[쿠키검사] 잘못 무효 처리된 재고 {_n}개 복구")
+except Exception as _e:
+    logger.warning(f"[쿠키검사] 복구 실패: {_e}")
 
 
 try:
-    threading.Thread(target=_cookie_expire_loop, daemon=True, name='cookie-expire').start()
-    logger.info("[COOKIE-CHECK] 3분 쿠키 만료 점검 루프 시작")
+    threading.Thread(target=_cookie_check_loop, daemon=True, name='cookie-check').start()
+    logger.info("[COOKIE-CHECK] 3분 쿠키 유효성 검사 루프 시작")
 except Exception as _e:
-    logger.warning(f"[WEB-REPORT] 시작 실패: {_e}")
+    logger.warning(f"[COOKIE-CHECK] 시작 실패: {_e}")
 
 
 # ============ 관리자 명령 콘솔 ============
@@ -2236,7 +2284,7 @@ def api_admin_command():
         if cmd in ('명령어', '도움말', 'help', '?'):
             return jsonify({'success': True, 'message':
                             '/포인트 유저 1000 · /차감 유저 500 · /밴 유저 7 사유 · /해제 유저 · '
-                            '/공지 내용 · /할인 15 · /티켓 · /티켓삭제 번호 · /상태 · /만료정리'})
+                            '/공지 내용 · /할인 15 · /티켓 · /티켓삭제 번호 · /상태 · /쿠키검사'})
 
         if cmd in ('티켓', '문의'):
             rows = conn.execute(
@@ -2284,16 +2332,44 @@ def api_admin_command():
             return jsonify({'success': True, 'message': '주문 %s건 · 매출 %sP · 유저 %s명 · 재고 %s개'
                                                        % (o[0], format(int(o[1] or 0), ','), u, k)})
 
-        if cmd == '만료정리':
+        if cmd in ('쿠키검사', '만료정리', '재검사'):
+            import roblox_cookie as cookie_util
             try:
-                age = int(db.cookie_max_age_minutes())
+                limit = int(args[0]) if args else 20
             except Exception:
-                age = 10
-            cur = conn.execute("UPDATE keys SET invalid=1 WHERE used=0 AND file_size>0 "
-                               "AND cookie_checked_at IS NOT NULL "
-                               "AND cookie_checked_at < datetime('now', ?)", ('-%d minutes' % age,))
-            conn.commit()
-            return jsonify({'success': True, 'message': '만료 쿠키 %d개 정리' % (cur.rowcount or 0)})
+                limit = 20
+            items = db.get_unused_file_keys(limit=max(1, min(limit, 100)))
+            v = bad = unk = 0
+            for it in items:
+                raw = it.get('file_data')
+                try:
+                    text = bytes(raw).decode('utf-8', 'ignore') if raw else ''
+                except Exception:
+                    text = ''
+                cv = cookie_util.extract_cookie(text)
+                if not cv:
+                    db.set_key_cookie_status(it['id'], None, error='쿠키 없음', not_cookie=True)
+                    unk += 1
+                    continue
+                try:
+                    res = cookie_util.check_cookie(cv)
+                except Exception as e:
+                    res = {'valid': None, 'error': str(e)[:100]}
+                valid = res.get('valid')
+                db.set_key_cookie_status(it['id'], valid, username=res.get('username', ''),
+                                         user_id=res.get('user_id', ''), error=res.get('error', ''),
+                                         touch_time=(valid is not None))
+                if valid is True:
+                    v += 1
+                elif valid is False:
+                    bad += 1
+                else:
+                    unk += 1
+                time.sleep(0.4)
+            db.set_setting('cookie_last_check_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+            return jsonify({'success': True,
+                            'message': '검사 %d개 · 유효 %d · 무효 %d · 판단불가 %d'
+                                       % (len(items), v, bad, unk)})
 
         if cmd == '유저':
             if not args:

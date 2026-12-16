@@ -341,6 +341,21 @@ def _admin_push(title, body):
         logger.warning(f"[ADMIN-PUSH] {e}")
 
 
+def _strptime_utc(raw):
+    """'YYYY-MM-DD HH:MM:SS' (UTC) → epoch seconds"""
+    from datetime import datetime as _d, timezone as _tz, timedelta as _td
+    txt = str(raw)[:19]
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S'):
+        try:
+            return _d.strptime(txt, fmt).replace(tzinfo=_tz.utc).timestamp()
+        except Exception:
+            continue
+    try:
+        return _d.fromisoformat(txt).replace(tzinfo=_tz.utc).timestamp()
+    except Exception:
+        return 0
+
+
 def _me():
     uid = _uid()
     if not uid:
@@ -663,11 +678,30 @@ def index():
             except Exception:
                 continue
 
+    # 쿠키 검사 현황 (실제 유효성 기준)
+    try:
+        cstats = db.count_cookie_status()
+    except Exception:
+        cstats = {'total': 0, 'valid': 0, 'invalid': 0, 'unchecked': 0, 'sellable': 0}
+    try:
+        ck_min = float(str(db.get_setting('cookie_check_minutes', '3') or 3))
+    except Exception:
+        ck_min = 3.0
+    ck_interval = int(max(60, min(ck_min, 1440.0) * 60))
+    ck_last_ts = 0
+    try:
+        _raw = str(db.get_setting('cookie_last_check_at', '') or '').strip()
+        if _raw:
+            ck_last_ts = int(_strptime_utc(_raw))
+    except Exception:
+        ck_last_ts = 0
+
     return render_template_string(
         TEMPLATE, page='home', me=me, products=products, cats=cats, rate=rate, fmt=_fmt,
         csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
         base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
         hot_ids=hot_ids, live=live, stats=stats,
+        cstats=cstats, ck_interval=ck_interval, ck_last_ts=ck_last_ts,
         cart_count=cart_count, cart_sum=cart_sum,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
 

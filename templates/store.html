@@ -355,6 +355,92 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
     </div>
   </section>
 
+
+  {% if cstats is defined %}
+  <section class="ckx" data-last="{{ ck_last_ts }}" data-interval="{{ ck_interval }}">
+    <style>
+    .ckx{margin:16px 0 4px;border-radius:20px;overflow:hidden;position:relative;
+      background:linear-gradient(135deg,rgba(17,25,36,.92),rgba(9,13,20,.96));
+      border:1px solid rgba(148,163,184,.16);box-shadow:0 18px 44px rgba(0,0,0,.35)}
+    .ckx:before{content:'';position:absolute;inset:0;pointer-events:none;
+      background:radial-gradient(120% 90% at 8% 0%,rgba(58,214,165,.16),transparent 58%),
+                 radial-gradient(90% 80% at 100% 100%,rgba(139,92,246,.14),transparent 60%)}
+    .ckx-in{position:relative;display:flex;align-items:center;gap:18px;padding:15px 18px;flex-wrap:wrap}
+    .ckx-live{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:900;
+      letter-spacing:.14em;color:#7ff0bb;background:rgba(58,214,165,.1);border:1px solid rgba(58,214,165,.28);
+      padding:5px 10px;border-radius:99px;white-space:nowrap}
+    .ckx-dot{width:6px;height:6px;border-radius:50%;background:#3ad6a5;box-shadow:0 0 0 0 rgba(58,214,165,.6);
+      animation:ckxPulse 2s infinite}
+    @keyframes ckxPulse{70%{box-shadow:0 0 0 7px rgba(58,214,165,0)}100%{box-shadow:0 0 0 0 rgba(58,214,165,0)}}
+    .ckx-grid{display:flex;gap:22px;flex:1;flex-wrap:wrap}
+    .ckx-cell{min-width:86px}
+    .ckx-n{font-size:19px;font-weight:900;letter-spacing:-.5px;color:#fff;font-variant-numeric:tabular-nums;
+      display:flex;align-items:baseline;gap:4px}
+    .ckx-n small{font-size:10.5px;font-weight:800;letter-spacing:.02em}
+    .ckx-k{font-size:10.5px;color:#6e7d90;margin-top:2px;letter-spacing:.02em}
+    .ckx-ok{color:#8ef0c9}
+    .ckx-bad{color:#ff9f9f}
+    .ckx-idle{color:#b9c7db}
+    .ckx-timer{font-size:10.5px;color:#7b8a9d;margin-top:2px;font-variant-numeric:tabular-nums}
+    .ckx-timer b{color:#f0c75e;font-size:12.5px}
+    .ckx-bar{height:3px;background:rgba(148,163,184,.14);position:relative;overflow:hidden}
+    .ckx-bar i{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:2px;
+      background:linear-gradient(90deg,#3ad6a5,#8ef0c9,#f0c75e);transition:width 1s linear}
+    @media(max-width:640px){
+      .ckx-in{padding:13px 14px;gap:12px}
+      .ckx-grid{gap:14px 18px;width:100%}
+      .ckx-n{font-size:17px}
+      .ckx-live{width:100%;justify-content:center}
+    }
+    </style>
+    <div class="ckx-in">
+      <span class="ckx-live"><span class="ckx-dot"></span>AUTO CHECK</span>
+      <div class="ckx-grid">
+        <div class="ckx-cell">
+          <div class="ckx-n ckx-ok">{{ cstats.valid }}<small>개</small></div>
+          <div class="ckx-k">유효 쿠키</div>
+        </div>
+        <div class="ckx-cell">
+          <div class="ckx-n ckx-bad">{{ cstats.invalid }}<small>개</small></div>
+          <div class="ckx-k">무효 쿠키</div>
+        </div>
+        <div class="ckx-cell">
+          <div class="ckx-n ckx-idle">{{ cstats.unchecked }}<small>개</small></div>
+          <div class="ckx-k">검사 대기</div>
+        </div>
+        <div class="ckx-cell">
+          <div class="ckx-n" style="color:#f0c75e">{{ cstats.sellable }}<small>개</small></div>
+          <div class="ckx-k">즉시 판매 가능</div>
+        </div>
+      </div>
+      <div class="ckx-cell" style="margin-left:auto">
+        <div class="ckx-timer"><b id="ckxNext">--:--</b> 후 재검사 · {{ (ck_interval // 60) }}분 주기</div>
+        <div class="ckx-k">마지막 검사 자동 갱신</div>
+      </div>
+    </div>
+    <div class="ckx-bar"><i id="ckxBar"></i></div>
+  </section>
+  <script>
+  (function(){
+    var box = document.querySelector('.ckx');
+    if(!box) return;
+    var last = parseInt(box.dataset.last || '0', 10);
+    var iv = parseInt(box.dataset.interval || '180', 10);
+    var el = document.getElementById('ckxNext'), bar = document.getElementById('ckxBar');
+    function pad(n){ return (n < 10 ? '0' : '') + n; }
+    function tick(){
+      var now = Math.floor(Date.now() / 1000);
+      var base = last > 0 ? last : now;
+      var left = iv - ((now - base) % iv);
+      if(left <= 0 || left > iv) left = iv;
+      el.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+      if(bar) bar.style.width = Math.max(2, Math.min(100, ((iv - left) / iv) * 100)).toFixed(1) + '%';
+    }
+    tick(); setInterval(tick, 1000);
+  })();
+  </script>
+  {% endif %}
+
   {% if live %}
   <div class="tick">
     <div class="tick-in">
@@ -840,9 +926,9 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 .lg-rail{position:relative;padding-left:30px;margin-top:6px}
 .lg-rail:before{content:'';position:absolute;left:9px;top:6px;bottom:6px;width:2px;border-radius:2px;
   background:linear-gradient(180deg,rgba(58,214,165,.65),rgba(139,92,246,.45) 60%,transparent)}
-.lg-item{position:relative;margin-bottom:14px;opacity:0;transform:translateY(12px);
-  animation:lgIn .5s cubic-bezier(.2,.8,.25,1) forwards}
-@keyframes lgIn{to{opacity:1;transform:none}}
+.lg-item{position:relative;margin-bottom:14px;opacity:1;transform:none;
+  animation:lgIn .5s cubic-bezier(.2,.8,.25,1) both}
+@keyframes lgIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .lg-dot{position:absolute;left:-26px;top:24px;width:11px;height:11px;border-radius:50%;
   background:#0a0f18;border:2px solid #3ad6a5;box-shadow:0 0 0 4px rgba(58,214,165,.12)}
 .lg-card{position:relative;padding:20px 24px;border-radius:20px;overflow:hidden;
@@ -853,7 +939,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   background:linear-gradient(180deg,#3ad6a5,#8b5cf6);opacity:.8}
 .lg-card:hover{transform:translateY(-2px);border-color:rgba(58,214,165,.32);
   box-shadow:0 18px 44px rgba(0,0,0,.42)}
-.lg-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.lg-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.lg-name{overflow-wrap:anywhere}
 .lg-name{font-size:16.5px;font-weight:800;letter-spacing:-.2px;line-height:1.4}
 .lg-amt{font-size:20px;font-weight:900;color:#f0c75e;white-space:nowrap;text-shadow:0 0 22px rgba(240,199,94,.25)}
 .lg-amt span{font-size:11.5px;margin-left:2px;color:#c9a850}
@@ -869,6 +956,18 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   .lg-dot{left:-19px;top:20px;width:9px;height:9px}
   .lg-card{padding:16px 16px;border-radius:16px}
   .lg-name{font-size:15px}.lg-amt{font-size:18px}
+}
+@media(max-width:620px){
+.lg-rail{padding-left:0!important;margin-top:2px}
+.lg-rail:before{display:none!important}
+.lg-dot{display:none!important}
+.lg-card{padding:14px 15px!important;border-radius:15px!important}
+.lg-top{flex-wrap:nowrap!important;align-items:center!important}
+.lg-name{font-size:13.5px!important;line-height:1.45!important;white-space:normal!important;min-width:0}
+.lg-amt{font-size:15.5px!important;margin-left:8px}
+.lg-meta{font-size:11px!important;flex-wrap:wrap!important;width:100%}
+.lg-sep{display:none!important}
+.lg-badge{margin-left:0!important;padding:3px 8px!important;font-size:9.5px!important}
 }
 </style>
 
