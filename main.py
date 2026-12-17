@@ -2313,6 +2313,82 @@ except Exception as _e:
     logger.warning(f"[COOKIE-CHECK] 시작 실패: {_e}")
 
 
+# ============ 디스코드 공지(발송 전용) ============
+ANNOUNCE_PRESETS = {
+    'buy':          ('쿠키 바로 구매하기', '/store/', '즉시 자동 배송 · 24시간 운영'),
+    'logs':         ('이제부터 모든 구매로그는', '/store/logs', '봇 이용 중단 · 모든 구매는 사이트에서'),
+    'reviews':      ('이제부터 모든 후기는', '/store/reviews', '봇 이용 중단 · 모든 후기는 사이트에서'),
+    'restore':      ('사이트 복구 완료', '/store/', '봇 이용 중단 · 모든 구매는 사이트에서'),
+    'stock_notice': ('입고 알림 신청', '/store/', '원하는 상품을 사이트에서 신청할 수 있습니다'),
+    'stock_request': ('재고 요청하기', '/store/stock', '봇 이용 중단 · 모든 요청은 사이트에서'),
+    'guide':        ('쿠키 사용법', '/guide', '쿠키 적용 방법을 확인하세요'),
+}
+
+
+def _announce_embed(title, url, note=''):
+    desc = '[링크 열기](%s)' % url
+    if note:
+        desc += '\n\n' + note
+    return {
+        'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
+        'title': title,
+        'url': url,
+        'description': desc,
+        'color': 0x3AD6A5,
+        'thumbnail': {'url': _store_icon_url()},
+        'footer': {'text': 'Apex로블쿠키 · 사이트에서 구매'},
+    }
+
+
+def _store_icon_url():
+    base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
+    return base + '/app-icon.png?s=192'
+
+
+@app.route('/api/announce', methods=['POST'])
+@login_required
+def api_announce():
+    """디스코드 공지 발송 (봇 게이트웨이 없이 REST 전송)"""
+    data = request.get_json(silent=True) or {}
+    preset = str(data.get('preset') or '').strip()
+    channel = str(data.get('channel_id') or '').strip() or str(db.get_setting('announce_channel_id', '') or '').strip()
+    base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
+
+    if preset == 'custom':
+        title = str(data.get('title') or '').strip()[:90]
+        path = str(data.get('url') or '/store/').strip()
+        note = str(data.get('note') or '').strip()[:180]
+        if not title:
+            return jsonify({'success': False, 'error': '제목을 입력해 주세요.'})
+        url = path if path.startswith('http') else base + ('' if path.startswith('/') else '/') + path
+    elif preset in ANNOUNCE_PRESETS:
+        title, path, note = ANNOUNCE_PRESETS[preset]
+        url = base + path
+    else:
+        return jsonify({'success': False, 'error': '알 수 없는 프리셋입니다.',
+                        'presets': list(ANNOUNCE_PRESETS.keys())})
+
+    if not channel.isdigit():
+        return jsonify({'success': False, 'error': '채널 ID를 입력해 주세요 (숫자).'})
+
+    try:
+        import store_page as _sp
+        ok = _sp._discord_post(channel, embed=_announce_embed(title, url, note))
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)[:160]})
+    if ok:
+        db.set_setting('announce_channel_id', channel)
+        return jsonify({'success': True, 'message': '공지 발송 완료 · %s' % title, 'url': url})
+    return jsonify({'success': False, 'error': '발송 실패 (토큰/채널 권한 확인)'})
+
+
+@app.route('/api/announce/presets')
+@login_required
+def api_announce_presets():
+    return jsonify({'presets': [{'key': k, 'title': v[0], 'path': v[1]} for k, v in ANNOUNCE_PRESETS.items()],
+                    'channel': db.get_setting('announce_channel_id', '')})
+
+
 # ============ 관리자 명령 콘솔 ============
 @app.route('/api/admin/command', methods=['POST'])
 @login_required
