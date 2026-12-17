@@ -2348,7 +2348,7 @@ def _ann_send_one(preset, channel=None):
         return False, '채널 ID 없음'
     try:
         import store_page as _sp
-        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note))
+        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note, preset))
     except Exception as e:
         return False, str(e)[:120]
     if ok:
@@ -2360,18 +2360,77 @@ def _ann_send_one(preset, channel=None):
     return False, '발송 실패 (토큰/권한)'
 
 
-def _announce_embed(title, url, note=''):
-    desc = '[링크 열기](%s)' % url
-    if note:
-        desc += '\n\n' + note
+ANNOUNCE_DETAIL = {
+    'buy': {
+        'lead': '로블록스 쿠키를 사이트에서 바로 구매하세요.',
+        'points': ['구매 즉시 **자동 배송**', '**24시간** 운영 · 대기 없음',
+                   'PIN으로 안전하게 쿠키 열람', '포인트 충전 후 바로 결제'],
+        'note': '',
+    },
+    'logs': {
+        'lead': '구매 내역을 사이트에서 한 번에 확인할 수 있습니다.',
+        'points': ['구매한 상품 · 결제 금액 확인', '배송 링크 · **PIN** 재확인',
+                   '최근 10건 타임라인으로 표시', '본인 계정 내역만 조회 가능'],
+        'note': '이제 봇이용 중단합니다 -> 모든구매는 사이트에서',
+    },
+    'reviews': {
+        'lead': '후기는 이제 사이트에서 작성합니다.',
+        'points': ['구매한 상품당 **1개** 작성 가능', '작성 시 **포인트 적립**',
+                   '별점 · 사진 후기 지원', '다른 구매자에게 도움이 됩니다'],
+        'note': '이제 봇이용 중단합니다 -> 모든구매는 사이트에서',
+    },
+    'restore': {
+        'lead': '사이트가 정상 복구되었습니다.',
+        'points': ['**주문 · 포인트 · 쿠키 재고** 모두 정상', '기존 계정 그대로 이용 가능',
+                   '구매 · 충전 · 문의 전 기능 사용 가능', '문제가 있으면 문의 남겨주세요'],
+        'note': '이제 봇이용 중단합니다 -> 모든구매는 사이트에서',
+    },
+    'stock_notice': {
+        'lead': '원하는 상품이 품절이면 사이트에서 **입고 알림**을 신청하세요.',
+        'points': ['상품 상세의 **🔔 종 아이콘** 클릭', '알림 허용 후 재입고 시 **푸시 발송**',
+                   'PC · 안드로이드 · 아이폰(홈 화면 추가) 지원', '신청은 상품별로 관리됩니다'],
+        'note': '이제 봇이용 중단합니다 -> 모든구매는 사이트에서',
+    },
+    'stock_request': {
+        'lead': '찾는 쿠키가 없으면 사이트에서 **재고 요청**을 남겨주세요.',
+        'points': ['상품명 · 수량 · 희망 가격 작성', '요청 즉시 **관리자 알림**',
+                   '입고되면 알림으로 안내', '요청 내역은 사이트에서 확인'],
+        'note': '이제 봇이용 중단합니다 -> 모든구매는 사이트에서',
+    },
+    'guide': {
+        'lead': '쿠키 적용 방법을 순서대로 확인하세요.',
+        'points': ['쿠키 파일 다운로드 → 브라우저 확장 설치', '**EditThisCookie** 등으로 쿠키 적용',
+                   '적용 후 로블록스 새로고침', '계정 정보는 절대 공유하지 마세요'],
+        'note': '',
+    },
+}
+
+
+def _announce_embed(title, url, note='', preset=''):
+    """프리셋별 설명이 붙은 임베드 (깔끔 · 링크 클릭 가능)"""
+    detail = ANNOUNCE_DETAIL.get(preset) or {}
+    lines = []
+    lead = detail.get('lead') or ''
+    if lead:
+        lines.append(lead)
+    lines.append('[**링크 열기 →**](%s)' % url)
+    pts = detail.get('points') or []
+    if pts:
+        lines.append('')
+        lines.append('\n'.join('› ' + p for p in pts))
+    tail = note or detail.get('note') or ''
+    if tail:
+        lines.append('')
+        lines.append('> ' + tail)
     return {
         'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
         'title': title,
         'url': url,
-        'description': desc,
+        'description': '\n'.join(lines)[:4000],
         'color': 0x3AD6A5,
         'thumbnail': {'url': _store_icon_url()},
-        'footer': {'text': 'Apex로블쿠키 · 사이트에서 구매'},
+        'footer': {'text': 'Apex로블쿠키 · apex-cookie.shop', 'icon_url': _store_icon_url()},
+        'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
 
 
