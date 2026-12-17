@@ -3731,7 +3731,7 @@ async function psSubscribe(){
     var perm = Notification.permission;
     if(perm !== 'granted') perm = await Notification.requestPermission();
     if(perm !== 'granted'){ psMsg('알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.', false); return; }
-    var reg = await navigator.serviceWorker.register('/static/sw.js');
+    var reg = await navigator.serviceWorker.register('/sw.js', {scope:'/'});
     await navigator.serviceWorker.ready;
     var kd = await (await fetch('/store/push/key', {credentials:'same-origin'})).json();
     if(!kd.key){ psMsg('VAPID 키를 받지 못했습니다', false); return; }

@@ -1,5 +1,5 @@
 /* APEX PWA service worker */
-const CACHE = 'apex-v1';
+const CACHE = 'apex-v2';
 const PRECACHE = ['/store', '/static/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -28,6 +28,22 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(req).catch(() => caches.match(req)));
 });
 
+self.addEventListener('pushsubscriptionchange', function(event){
+  event.waitUntil((async function(){
+    try{
+      var res = await fetch('/store/push/key', {credentials:'same-origin'});
+      var kd = await res.json();
+      if(!kd || !kd.key) return;
+      var b = atob(kd.key.replace(/-/g,'+').replace(/_/g,'/'));
+      var k = new Uint8Array(b.length);
+      for (var i=0;i<b.length;i++) k[i] = b.charCodeAt(i);
+      var sub = await self.registration.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:k});
+      await fetch('/store/push/subscribe', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'}, body: JSON.stringify(sub)});
+    }catch(e){}
+  })());
+});
+
 self.addEventListener('push', function(event){
   var d = {};
   try { d = event.data ? event.data.json() : {}; } catch(e) { d = {}; }
@@ -37,8 +53,10 @@ self.addEventListener('push', function(event){
     body: body,
     icon: '/app-icon.png?s=192',
     badge: '/app-icon.png?s=192',
+    tag: d.tag || 'apex-' + Date.now(),
     data: { url: d.url || '/store/' },
-    vibrate: [80, 40, 80]
+    vibrate: [80, 40, 80],
+    silent: false
   }));
 });
 

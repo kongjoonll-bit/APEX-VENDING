@@ -4057,6 +4057,16 @@ if __name__ == '__main__':
 _ICON_CACHE = {}
 
 
+@app.route('/sw.js')
+def service_worker_root():
+    """서비스워커를 사이트 루트 스코프로 제공 (PWA 푸시 필수)"""
+    resp = app.send_static_file('sw.js')
+    resp.headers['Service-Worker-Allowed'] = '/'
+    resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    resp.headers['Content-Type'] = 'application/javascript; charset=utf-8'
+    return resp
+
+
 @app.route('/app-icon.png')
 def serve_app_icon():
     """앱 아이콘 (관리자 업로드 → DB 저장, 없으면 기본 이미지)"""

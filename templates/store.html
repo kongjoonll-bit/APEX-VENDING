@@ -2889,7 +2889,7 @@ h2::after{
   /* 서비스 워커 등록 */
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function(){
-      navigator.serviceWorker.register('/static/sw.js').catch(function(){});
+      navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(function(){});
     });
   }
   var deferred = null, bar = document.getElementById('pwaBar');
@@ -2914,7 +2914,7 @@ async function apexEnablePush(){
   window._apexPushOk = false;
   try{
     if(!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
-    var reg = await navigator.serviceWorker.register('/static/sw.js');
+    var reg = await navigator.serviceWorker.register('/sw.js', {scope:'/'});
     var perm = await Notification.requestPermission();
     if(perm !== 'granted') return false;
     var kd = await (await fetch('/store/push/key')).json();
@@ -3039,7 +3039,7 @@ document.addEventListener('DOMContentLoaded', function(){
       if(typeof toast==='function') toast('요청 실패: '+e, true);
     }
   });
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('/static/sw.js').catch(function(){}); }
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(function(){}); }
 });
 </script>
 </body>
