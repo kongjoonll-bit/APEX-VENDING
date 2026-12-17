@@ -261,18 +261,58 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <path d="M18 18c6 3 16 3 22 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" transform="translate(3,-4) rotate(10 32 16)"/>
     </svg><span style="color:#fff;font-weight:900">APEX</span> <span style="color:#fff;font-weight:800">로블쿠키</span>
   </a>
-  <div class="nav-links"><a href="/store">상품</a>{% if me %}<a href="/store/cart">장바구니</a>{% endif %}<a href="/store/logs">구매로그</a><a href="/store/roulette">룰렛</a><a href="/store/reviews">후기</a><a href="/store/tiers">등급</a><a href="/store/stock">재고요청</a><a href="/store/support">문의</a>
-    {% if me %}<a href="/store/me">내 정보</a>{% endif %}</div>
+  <div class="nav-links"><a href="/store">상품</a>{% if me %}<a href="/store/me">충전</a>{% endif %}<a href="/store/logs">구매로그</a><a href="/store/reviews">후기</a><a href="/store/support">문의</a></div>
   <div class="spacer"></div>
   {% if me %}
-    <span class="chip"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><g fill="none"><path fill="currentColor" d="m16.73 3.33l-13.1.13l-1.58 1.96v3.62L5.5 7.55h14.35z" opacity=".2"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M1.9 13.88c0-2.65 0-3.98.68-4.9q.32-.43.74-.75c.93-.68 2.26-.68 4.91-.68h7.73c2.65 0 3.98 0 4.9.68q.43.32.75.74c.68.93.68 2.26.68 4.91s0 3.98-.68 4.9q-.32.43-.75.75c-.92.68-2.25.68-4.9.68H8.23c-2.65 0-3.98 0-4.9-.68a4 4 0 0 1-.75-.74c-.68-.93-.68-2.26-.68-4.91"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M1.9 12.07v-2.5c0-2.83 0-4.24.88-5.12s2.3-.88 5.12-.88h6.17c1.74 0 2.6 0 3.31.42s1.13 1.19 1.96 2.72l.58 1.06"/><path fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M18.44 13.88a.7.7 0 1 1-1.4 0a.7.7 0 0 1 1.4 0"/></g></svg><b>{{ fmt(me.balance) }}</b> P</span>
-    {% if session.get('store_pic') %}<img class="avatar" src="{{ session.get('store_pic') }}" alt="">{% endif %}
-    <a class="btn btn-ghost" href="/store/logout">로그아웃</a>
+    <details class="acct">
+      <summary>
+        {% if session.get('store_pic') %}<img class="acct-img" src="{{ session.get('store_pic') }}" alt="">{% else %}<span class="acct-av">{{ (me.username or 'U')[:1] | upper }}</span>{% endif %}
+        <span class="acct-n">{{ me.username }}</span>
+        <span class="acct-b">{{ fmt(me.balance) }}<i>P</i></span>
+      </summary>
+      <div class="acct-menu">
+        <a href="/store/me">내 정보</a>
+        <a href="/store/cart">장바구니</a>
+        <a href="/store/roulette">룰렛</a>
+        <a href="/store/tiers">등급</a>
+        <a href="/store/stock">재고 요청</a>
+        <a class="acct-out" href="/store/logout">로그아웃</a>
+      </div>
+    </details>
   {% else %}
     <a class="btn btn-primary" href="/store/login">로그인</a>
-    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>디스코드</a>
   {% endif %}
 </div></nav>
+
+<style>
+.acct{position:relative}
+.acct>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;
+  padding:6px 10px 6px 6px;border-radius:99px;border:1px solid rgba(148,163,184,.22);
+  background:rgba(255,255,255,.04);transition:.18s}
+.acct>summary::-webkit-details-marker{display:none}
+.acct>summary:hover{border-color:rgba(58,214,165,.4);background:rgba(58,214,165,.07)}
+.acct-av,.acct-img{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-size:12px;font-weight:900;color:#06131a;background:linear-gradient(140deg,#8ef0c9,#3ad6a5)}
+.acct-img{object-fit:cover}
+.acct-n{font-size:12px;font-weight:800;color:#dfe8f3;max-width:96px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.acct-b{font-size:12px;font-weight:900;color:#f0c75e;white-space:nowrap}
+.acct-b i{font-style:normal;font-size:9.5px;margin-left:1px;opacity:.8}
+.acct-menu{position:absolute;right:0;top:calc(100% + 9px);min-width:184px;z-index:60;padding:6px;
+  border-radius:14px;border:1px solid rgba(148,163,184,.2);
+  background:linear-gradient(180deg,rgba(17,22,32,.99),rgba(10,14,21,.99));
+  box-shadow:0 24px 50px -18px rgba(0,0,0,.85)}
+.acct-menu a{display:block;padding:9px 11px;border-radius:9px;font-size:12.5px;font-weight:700;
+  color:#c7d4e4;text-decoration:none}
+.acct-menu a:hover{background:rgba(58,214,165,.1);color:#eaf1fa}
+.acct-menu .acct-out{margin-top:4px;border-top:1px solid rgba(148,163,184,.12);padding-top:9px;
+  color:#8f9dae}
+@media(max-width:640px){
+  .nav-links{overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start!important}
+  .acct-n{display:none}
+  .acct-b{font-size:11.5px}
+}
+</style>
 
 <main>
 {% if page == 'home' %}
@@ -330,7 +370,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
         <p>검증된 로블록스 쿠키를<br>합리적인 가격에, 즉시 자동 배송.</p>
         <div class="hero2-btns">
           <a class="btn btn-primary" href="#grid">상품 보기 →</a>
-          <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>문의하기</a>
+          <a class="btn btn-ghost" href="/store/support" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>문의하기</a>
         </div>
       </div>
       <div class="hero2-stats">
@@ -462,8 +502,8 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
       <option value="price_asc">가격 낮은순</option>
       <option value="hot">인기순</option>
     </select>
-    <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener">
-      디스코드 서버 참여</a>
+    <a class="btn btn-ghost" href="/store/support" target="_blank" rel="noopener">
+      문의하기</a>
   </div>
 
   <div class="sec-head"><div><h2>전체 상품</h2>
@@ -511,7 +551,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="btn btn-ghost" href="/guide" target="_blank" rel="noopener">가이드 보기</a>
-      <a class="btn btn-ghost" href="https://discord.gg/yJzXhMAETU" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>디스코드 문의</a>
+      <a class="btn btn-ghost" href="/store/support" target="_blank" rel="noopener"><span class="di"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.492c-1.53-.69-3.17-1.2-4.885-1.49a.075.075 0 0 0-.079.036c-.21.369-.444.85-.608 1.23a18.6 18.6 0 0 0-5.487 0a12 12 0 0 0-.617-1.23A.08.08 0 0 0 8.562 3c-1.714.29-3.354.8-4.885 1.491a.1.1 0 0 0-.032.027C.533 9.093-.32 13.555.099 17.961a.08.08 0 0 0 .031.055a20 20 0 0 0 5.993 2.98a.08.08 0 0 0 .084-.026a14 14 0 0 0 1.226-1.963a.074.074 0 0 0-.041-.104a13 13 0 0 1-1.872-.878a.075.075 0 0 1-.008-.125q.19-.14.372-.287a.08.08 0 0 1 .078-.01c3.927 1.764 8.18 1.764 12.061 0a.08.08 0 0 1 .079.009q.18.148.372.288a.075.075 0 0 1-.006.125q-.895.515-1.873.877a.075.075 0 0 0-.041.105c.36.687.772 1.341 1.225 1.962a.08.08 0 0 0 .084.028a20 20 0 0 0 6.002-2.981a.08.08 0 0 0 .032-.054c.5-5.094-.838-9.52-3.549-13.442a.06.06 0 0 0-.031-.028M8.02 15.278c-1.182 0-2.157-1.069-2.157-2.38c0-1.312.956-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.956 2.38-2.157 2.38m7.975 0c-1.183 0-2.157-1.069-2.157-2.38c0-1.312.955-2.38 2.157-2.38c1.21 0 2.176 1.077 2.157 2.38c0 1.312-.946 2.38-2.157 2.38"/></svg></span>디스코드 문의</a>
     </div>
   </div>
 
@@ -597,7 +637,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
         <button class="btn btn-ghost">계정 만들기</button>
       </form>
       <p class="glassnote" style="margin:12px 0 0">
-        디스코드 ID를 입력하면 봇과 <b>같은 포인트</b>를 사용합니다. 비워두면 사이트 전용 계정이 됩니다.</p>
+        사용할 닉네임을 입력하세요. 입력한 닉네임으로 <b>사이트 계정</b>이 만들어집니다.</p>
     </div>
     </div>
   </div>
@@ -1218,7 +1258,7 @@ function rlSpin(){
       </div>
       <ul>
         <li><span style="color:{{ col }}">✓</span><span>결제 시 <b>{{ t.discount }}% 자동 할인</b></span></li>
-        <li><span style="color:{{ col }}">✓</span><span>디스코드 <b>전용 등급 역할</b></span></li>
+        <li><span style="color:{{ col }}">✓</span><span>사이트 <b>전용 등급 배지</b></span></li>
         {% if t.discount >= 1 %}<li><span style="color:{{ col }}">✓</span><span>재고 요청 <b>우선 처리</b></span></li>{% endif %}
         {% if t.discount >= 5 %}<li><span style="color:{{ col }}">✓</span><span>신상품 <b>선공개 알림</b></span></li>{% endif %}
         {% if t.discount >= 10 %}<li><span style="color:{{ col }}">✓</span><span>1:1 <b>전담 지원</b></span></li>{% endif %}
@@ -1233,7 +1273,7 @@ function rlSpin(){
       <li>등급은 <b style="color:var(--txt)">누적 결제 금액</b> 기준이며, 결제가 완료되면 즉시 반영됩니다.</li>
       <li>할인은 <b style="color:var(--txt)">결제 금액에서 자동 차감</b>되며, 포인트 잔액과 별도로 적용됩니다.</li>
       <li>등급은 <b style="color:var(--txt)">영구 유지</b>됩니다. (누적 기준, 하락 없음)</li>
-      <li>디스코드 역할은 등급 달성 시 자동 지급되며, 사이트와 동일한 계정 기준입니다.</li>
+      <li>등급 배지는 등급 달성 시 사이트 계정에 자동 적용됩니다.</li>
     </ul>
   </div>
 
@@ -2884,6 +2924,12 @@ async function apexEnablePush(){
     var raw = atob(b64), arr = new Uint8Array(raw.length);
     for(var i=0;i<raw.length;i++) arr[i]=raw.charCodeAt(i);
     var sub = await reg.pushManager.getSubscription();
+    if(sub && sub.options && sub.options.applicationServerKey){
+      var cur = new Uint8Array(sub.options.applicationServerKey);
+      var same = cur.length === arr.length;
+      if(same){ for(var i=0;i<arr.length;i++){ if(cur[i] !== arr[i]){ same = false; break; } } }
+      if(!same){ try{ await sub.unsubscribe(); }catch(e){} sub = null; }
+    }
     if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: arr});
     await fetch('/store/push/subscribe', {method:'POST', headers:{'Content-Type':'application/json'},
       credentials:'same-origin', body: JSON.stringify(sub)});

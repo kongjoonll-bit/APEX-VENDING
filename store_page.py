@@ -2152,6 +2152,24 @@ def logs_page():
 
 
 # ============ 입고 알림 신청 / 웹푸시 ============
+def _vapid_key_b64(priv_pem):
+    """PEM/기존 base64 키를 py_vapid 가 읽는 base64url(DER, PKCS8) 문자열로 변환"""
+    try:
+        txt = str(priv_pem or '').strip()
+        if not txt:
+            return ''
+        if 'BEGIN' not in txt:
+            return txt
+        from cryptography.hazmat.primitives import serialization as _ser
+        import base64 as _b64
+        key = _ser.load_pem_private_key(txt.encode(), password=None)
+        der = key.private_bytes(_ser.Encoding.DER, _ser.PrivateFormat.PKCS8, _ser.NoEncryption())
+        return _b64.urlsafe_b64encode(der).decode().rstrip('=')
+    except Exception as e:
+        logger.warning(f"[PUSH] key convert: {e}")
+        return ''
+
+
 def _ensure_vapid():
     """VAPID 키 조회 (환경변수 우선 → DB → 신규 생성)
 
@@ -2162,11 +2180,11 @@ def _ensure_vapid():
         env_pub = (os.getenv('VAPID_PUBLIC_KEY') or '').strip()
         env_priv = (os.getenv('VAPID_PRIVATE_KEY') or '').strip()
         if env_pub and env_priv:
-            return env_pub, env_priv
+            return env_pub, (_vapid_key_b64(env_priv) or env_priv)
         pub = str(db.get_setting('vapid_public', '') or '').strip()
         priv = str(db.get_setting('vapid_private', '') or '').strip()
         if pub and priv:
-            return pub, priv
+            return pub, (_vapid_key_b64(priv) or priv)
         from cryptography.hazmat.primitives.asymmetric import ec
         from cryptography.hazmat.primitives import serialization
         import base64
@@ -2179,7 +2197,7 @@ def _ensure_vapid():
         pub_b64 = base64.urlsafe_b64encode(raw).decode().rstrip('=')
         db.set_setting('vapid_public', pub_b64)
         db.set_setting('vapid_private', priv_pem)
-        return pub_b64, priv_pem
+        return pub_b64, (_vapid_key_b64(priv_pem) or priv_pem)
     except Exception as e:
         logger.warning(f"[PUSH] vapid: {e}")
         return '', ''

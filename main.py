@@ -2070,7 +2070,7 @@ def _push_to_users(uids, title, body, url=None):
                 msg = '%s%s' % (('HTTP %s: ' % code) if code else '', str(e)[:160])
                 if len(diag['errors']) < 5:
                     diag['errors'].append(msg)
-                if code in (404, 410):
+                if code in (401, 403, 404, 410):
                     dead.append(sub['endpoint'])
                 logger.warning(f"[PUSH] 실패 code={code} {str(e)[:160]}")
         if dead:

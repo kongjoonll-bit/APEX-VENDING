@@ -3739,6 +3739,12 @@ async function psSubscribe(){
     var arr = new Uint8Array(raw.length);
     for(var i=0;i<raw.length;i++) arr[i] = raw.charCodeAt(i);
     var sub = await reg.pushManager.getSubscription();
+    if(sub && sub.options && sub.options.applicationServerKey){
+      var cur2 = new Uint8Array(sub.options.applicationServerKey);
+      var same2 = cur2.length === arr.length;
+      if(same2){ for(var i2=0;i2<arr.length;i2++){ if(cur2[i2] !== arr[i2]){ same2 = false; break; } } }
+      if(!same2){ try{ await sub.unsubscribe(); }catch(e){} sub = null; }
+    }
     if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: arr});
     var r2 = await fetch('/store/push/subscribe', {method:'POST', credentials:'same-origin',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify(sub)});
