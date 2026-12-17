@@ -3100,31 +3100,19 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
             </div>
 
 
+            </div>
+
             <div class="card">
-                <h3><i class="fas fa-bullhorn"></i> 디스코드 공지 발송</h3>
+                <h3><i class="fas fa-bullhorn"></i> 디스코드 공지 (채널별 발송)</h3>
                 <p style="font-size:11.5px;opacity:.65;margin:0 0 10px;line-height:1.7">
-                    봇은 켜지 않고 <b>메시지 전송만</b> 합니다 (REST).
+                    봇은 켜지 않고 <b>메시지 전송만</b> 합니다. 각 공지마다 채널 ID를 넣고 저장하세요.
                 </p>
-                <div style="display:grid;gap:8px">
-                    <input id="anChannel" placeholder="채널 ID (숫자)" style="font-size:12px;font-family:ui-monospace,Consolas,monospace">
-                    <select id="anPreset" style="font-size:12.5px">
-                        <option value="buy">쿠키 바로 구매하기</option>
-                        <option value="logs">모든 구매로그는 사이트에서</option>
-                        <option value="reviews">모든 후기는 사이트에서</option>
-                        <option value="restore">사이트 복구 완료</option>
-                        <option value="stock_notice">입고 알림 신청</option>
-                        <option value="stock_request">재고 요청하기</option>
-                        <option value="guide">쿠키 사용법</option>
-                        <option value="custom">직접 입력</option>
-                    </select>
-                    <div id="anCustom" style="display:none;gap:8px;grid-template-columns:1fr">
-                        <input id="anTitle" placeholder="제목" style="font-size:12px">
-                        <input id="anUrl" placeholder="경로 (/store/logs)" value="/store/" style="font-size:12px">
-                        <input id="anNote" placeholder="하단 문구 (선택)" style="font-size:12px">
-                    </div>
-                    <button class="btn btn-primary" onclick="anSend()" style="font-size:12.5px">공지 발송</button>
+                <div id="anList" style="display:grid;gap:8px"></div>
+                <div style="display:flex;gap:8px;margin-top:10px">
+                    <button class="btn btn-primary" onclick="anAll()" style="font-size:12.5px;flex:1">전체 발송</button>
+                    <button class="btn" onclick="anLoad()" style="font-size:12.5px">새로고침</button>
                 </div>
-                <div id="anOut" style="margin-top:9px;font-size:11.5px;color:#b9c7db;line-height:1.7"></div>
+                <div id="anOut" style="margin-top:9px;font-size:11.5px;color:#b9c7db;line-height:1.7;white-space:pre-wrap"></div>
             </div>
 
 <style id="settings-split-css">
@@ -3794,35 +3782,61 @@ document.addEventListener('DOMContentLoaded', psDiag);
 </script>
 
 <script id="announce-js">
-(function(){
-  fetch('/api/announce/presets', {credentials:'same-origin'}).then(r=>r.json()).then(j=>{
-    var c = document.getElementById('anChannel');
-    if(c && j.channel) c.value = j.channel;
-  }).catch(function(){});
-  var sel = document.getElementById('anPreset');
-  if(sel) sel.addEventListener('change', function(){
-    var box = document.getElementById('anCustom');
-    box.style.display = (sel.value === 'custom') ? 'grid' : 'none';
-  });
-})();
-async function anSend(){
+var AN_PRESETS = [];
+async function anLoad(){
+  try{
+    var j = await (await fetch('/api/announce/presets', {credentials:'same-origin'})).json();
+    AN_PRESETS = j.presets || [];
+    var box = document.getElementById('anList');
+    box.innerHTML = '';
+    AN_PRESETS.forEach(function(p){
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:6px;align-items:center';
+      row.innerHTML = '<div style="flex:1;min-width:0">'
+        + '<div style="font-size:11.5px;font-weight:800;color:#dfe8f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + p.title + '</div>'
+        + '<div style="font-size:10px;opacity:.55">' + p.path + '</div></div>'
+        + '<input data-k="' + p.key + '" class="an-ch" placeholder="채널 ID" value="' + (p.channel || '')
+        + '" style="width:132px;font-size:11px;font-family:ui-monospace,Consolas,monospace">'
+        + '<button class="btn" style="font-size:11px;padding:6px 9px" data-send="' + p.key + '">발송</button>';
+      box.appendChild(row);
+    });
+    box.querySelectorAll('[data-send]').forEach(function(btn){
+      btn.addEventListener('click', function(){ anOne(btn.getAttribute('data-send'), btn); });
+    });
+  }catch(e){ console.warn(e); }
+}
+function anChannels(){
+  var m = {};
+  document.querySelectorAll('.an-ch').forEach(function(i){ m[i.getAttribute('data-k')] = i.value.trim(); });
+  return m;
+}
+async function anOne(key, btn){
   var out = document.getElementById('anOut');
-  var body = {
-    preset: document.getElementById('anPreset').value,
-    channel_id: document.getElementById('anChannel').value,
-    title: (document.getElementById('anTitle')||{}).value || '',
-    url: (document.getElementById('anUrl')||{}).value || '/store/',
-    note: (document.getElementById('anNote')||{}).value || ''
-  };
+  var input = document.querySelector('.an-ch[data-k="' + key + '"]');
   out.textContent = '발송 중…';
   try{
     var r = await fetch('/api/announce', {method:'POST', credentials:'same-origin',
-      headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({preset: key, channel_id: input ? input.value.trim() : ''})});
     var j = await r.json();
-    out.textContent = (j.success ? '✔ ' : '✖ ') + (j.message || j.error || '');
+    out.textContent = (j.success ? '✔ ' : '✖ ') + key + ' · ' + (j.message || '');
     out.style.color = j.success ? '#b9c7db' : '#ff9f9f';
   }catch(e){ out.textContent = '✖ ' + e; out.style.color = '#ff9f9f'; }
 }
+async function anAll(){
+  var out = document.getElementById('anOut');
+  out.textContent = '전체 발송 중…';
+  try{
+    var r = await fetch('/api/announce/all', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({channels: anChannels()})});
+    var j = await r.json();
+    var lines = (j.results || []).map(function(x){ return (x.ok ? '✔ ' : '✖ ') + x.preset + ' · ' + x.message; });
+    out.textContent = (j.success ? '✔ ' : '✖ ') + j.message + '\n' + lines.join('\n');
+    out.style.color = j.success ? '#b9c7db' : '#ff9f9f';
+  }catch(e){ out.textContent = '✖ ' + e; out.style.color = '#ff9f9f'; }
+}
+document.addEventListener('DOMContentLoaded', anLoad);
 </script>
+
 </body>
 </html>
