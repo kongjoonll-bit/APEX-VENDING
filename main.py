@@ -2418,8 +2418,25 @@ def _stock_board_text():
     return head + ('\n' + '\n'.join(lines[:20]) if lines else '\n\n현재 판매 가능한 재고가 없습니다.'), kinds, total
 
 
+def _stock_board_items():
+    items = []
+    conn = db.get_conn()
+    rows = conn.execute("SELECT id, name, price, category FROM products ORDER BY id").fetchall()
+    for p in rows:
+        try:
+            n = int(db.count_sellable_keys(p['id']))
+        except Exception:
+            n = 0
+        if n > 0:
+            items.append({'name': p['name'], 'price': p['price'], 'stock': n,
+                          'category': p['category'] or ''})
+    total_products = len(rows)
+    conn.close()
+    return items, total_products
+
+
 def _stock_board_sync():
-    """재고 보드 메시지 1개 생성 후 계속 수정 (REST)"""
+    """재고 보드: 이전 메시지 삭제 후 이미지 카드 + 텍스트 1개 게시 (REST)"""
     import json as _json
     import requests as _rq
     cid = _dc_channel('stock')
@@ -2432,39 +2449,55 @@ def _stock_board_sync():
             break
     if not token:
         return False
+    items, total_products = _stock_board_items()
     body, kinds, total = _stock_board_text()
-    payload = {'embeds': [{'author': {'name': 'Apex로블쿠키 · 실시간 재고', 'icon_url': _store_icon_url()},
-                           'title': '재고 현황', 'description': body[:3900], 'color': 0x3AD6A5,
-                           'footer': {'text': '자동 갱신 · 봇 없이 REST 전송'},
-                           'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}]}
-    hdr = {'Authorization': 'Bot ' + token, 'Content-Type': 'application/json'}
-    data = _json.dumps(payload, ensure_ascii=False).encode('utf-8')
+
+    # 이미지 카드 (봇과 동일 렌더러)
+    png = None
     try:
-        mid = str(db.get_setting('stock_board_msg_id', '') or '').strip()
-        if mid.isdigit():
-            r = _rq.patch('https://discord.com/api/v10/channels/%s/messages/%s' % (cid, mid),
-                          headers=hdr, data=data, timeout=15)
-            if r.status_code in (200, 201):
-                db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
-                return True
-        r = _rq.post('https://discord.com/api/v10/channels/%s/messages' % cid,
-                     headers=hdr, data=data, timeout=15)
+        import card_render as cards
+        if getattr(cards, 'available', lambda: False)():
+            spec = cards.stock_board_spec('Apex로블쿠키', items, total_products)
+            png = cards.render_card(spec)
+    except Exception as e:
+        logger.warning('[STOCK-BOARD] render: %s' % e)
+
+    payload = {
+        'content': '**재고 현황** · %d종 / %d개' % (kinds, total),
+        'embeds': [{
+            'author': {'name': 'Apex로블쿠키 · 실시간 재고', 'icon_url': _store_icon_url()},
+            'title': '재고 현황',
+            'description': body[:3900],
+            'color': 0x3AD6A5,
+            'footer': {'text': '자동 갱신 · 봇 없이 REST 전송'},
+            'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        }]
+    }
+    if png:
+        payload['embeds'][0]['image'] = {'url': 'attachment://stock_board.png'}
+        payload['attachments'] = [{'id': 0, 'filename': 'stock_board.png'}]
+
+    hdr = {'Authorization': 'Bot ' + token}
+    base = 'https://discord.com/api/v10/channels/%s/messages' % cid
+    try:
+        old = str(db.get_setting('stock_board_msg_id', '') or '').strip()
+        if old.isdigit():
+            _rq.delete('%s/%s' % (base, old), headers=hdr, timeout=10)
+        if png:
+            r = _rq.post(base, headers=hdr,
+                         data={'payload_json': _json.dumps(payload, ensure_ascii=False)},
+                         files={'files[0]': ('stock_board.png', png, 'image/png')}, timeout=25)
+        else:
+            r = _rq.post(base, headers={**hdr, 'Content-Type': 'application/json'},
+                         data=_json.dumps(payload, ensure_ascii=False).encode('utf-8'), timeout=20)
         if r.status_code in (200, 201):
             db.set_setting('stock_board_msg_id', str(r.json().get('id') or ''))
             db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
             return True
-        logger.warning('[STOCK-BOARD] %s %s' % (r.status_code, r.text[:100]))
+        logger.warning('[STOCK-BOARD] %s %s' % (r.status_code, r.text[:120]))
     except Exception as e:
         logger.warning('[STOCK-BOARD] %s' % e)
     return False
-
-
-def _ts_utc(txt):
-    import datetime as _dt
-    try:
-        return _dt.datetime.strptime(str(txt)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=_dt.timezone.utc).timestamp()
-    except Exception:
-        return 0.0
 
 
 @app.route('/api/stock-board/sync', methods=['POST'])
