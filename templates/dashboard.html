@@ -3115,6 +3115,19 @@ input:focus,select:focus,textarea:focus{outline:none!important;border-color:rgba
                 <div id="anOut" style="margin-top:9px;font-size:11.5px;color:#b9c7db;line-height:1.7;white-space:pre-wrap"></div>
             </div>
 
+            <div class="card">
+                <h3><i class="fas fa-hashtag"></i> 디스코드 알림 채널</h3>
+                <p style="font-size:11.5px;opacity:.65;margin:0 0 10px;line-height:1.7">
+                    봇 없이 REST로 전송 · 채널 ID만 넣으면 동작
+                </p>
+                <div id="chList" style="display:grid;gap:7px"></div>
+                <div style="display:flex;gap:8px;margin-top:10px">
+                    <button class="btn btn-primary" onclick="chSave()" style="font-size:12.5px;flex:1">저장</button>
+                    <button class="btn" onclick="boardSync()" style="font-size:12.5px">재고 보드 갱신</button>
+                </div>
+                <div id="chOut" style="margin-top:9px;font-size:11.5px;line-height:1.7;color:#b9c7db"></div>
+            </div>
+
 <style id="settings-split-css">
   .settings-split{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px;
     border:1px solid rgba(148,163,184,.16);border-radius:14px;background:rgba(255,255,255,.025)}
@@ -3838,5 +3851,61 @@ async function anAll(){
 document.addEventListener('DOMContentLoaded', anLoad);
 </script>
 
+
+<script id="channels-js">
+async function chLoad(){
+  try{
+    var j = await (await fetch('/api/channels', {credentials:'same-origin'})).json();
+    var box = document.getElementById('chList'); box.innerHTML = '';
+    Object.keys(j).forEach(function(k){
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:6px;align-items:center';
+      row.innerHTML = '<div style="flex:1;font-size:11.5px;color:#dfe8f3">' + j[k].label + '</div>'
+        + '<input class="ch-in" data-k="' + k + '" value="' + (j[k].channel || '') + '" placeholder="채널 ID"'
+        + ' style="width:138px;font-size:11px;font-family:ui-monospace,Consolas,monospace">'
+        + '<button class="btn" style="font-size:10.5px;padding:5px 8px" data-t="' + k + '">테스트</button>';
+      box.appendChild(row);
+    });
+    box.querySelectorAll('[data-t]').forEach(function(b){
+      b.addEventListener('click', function(){ chTest(b.getAttribute('data-t')); });
+    });
+  }catch(e){}
+}
+function chMap(){
+  var o = {};
+  document.querySelectorAll('.ch-in').forEach(function(i){ o[i.getAttribute('data-k')] = i.value.trim(); });
+  return o;
+}
+async function chSave(){
+  var out = document.getElementById('chOut');
+  try{
+    var j = await (await fetch('/api/channels', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(chMap())})).json();
+    out.textContent = (j.success ? '✔ ' : '✖ ') + (j.message || j.error || '');
+    out.style.color = j.success ? '#b9c7db' : '#ff9f9f';
+    return j.success;
+  }catch(e){ out.textContent = '✖ ' + e; return false; }
+}
+async function chTest(kind){
+  var out = document.getElementById('chOut');
+  await chSave();
+  try{
+    var j = await (await fetch('/api/channels/test', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind: kind})})).json();
+    out.textContent = (j.success ? '✔ ' : '✖ ') + kind + ' · ' + j.message;
+    out.style.color = j.success ? '#b9c7db' : '#ff9f9f';
+  }catch(e){ out.textContent = '✖ ' + e; }
+}
+async function boardSync(){
+  var out = document.getElementById('chOut');
+  out.textContent = '재고 보드 갱신 중…';
+  try{
+    var j = await (await fetch('/api/stock-board/sync', {method:'POST', credentials:'same-origin'})).json();
+    out.textContent = (j.success ? '✔ ' : '✖ ') + j.message;
+    out.style.color = j.success ? '#b9c7db' : '#ff9f9f';
+  }catch(e){ out.textContent = '✖ ' + e; }
+}
+document.addEventListener('DOMContentLoaded', chLoad);
+</script>
 </body>
 </html>

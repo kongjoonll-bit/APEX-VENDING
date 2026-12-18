@@ -2399,6 +2399,81 @@ def api_channels_test():
     return jsonify({'success': ok, 'message': '발송 완료' if ok else '실패 (채널 ID/토큰/권한 확인)'})
 
 
+def _stock_board_text():
+    lines, kinds, total = [], 0, 0
+    conn = db.get_conn()
+    rows = conn.execute("SELECT id, name, price, category FROM products ORDER BY id").fetchall()
+    for p in rows:
+        try:
+            n = db.count_sellable_keys(p['id'])
+        except Exception:
+            n = 0
+        if n > 0:
+            kinds += 1
+            total += n
+            cat = ('[%s] ' % p['category']) if p['category'] else ''
+            lines.append('› %s%s · %s원 · 재고 **%d개**' % (cat, p['name'], format(int(p['price'] or 0), ','), n))
+    conn.close()
+    head = '지금 구매 가능한 상품 **%d종** · 총 재고 **%d개**' % (kinds, total)
+    return head + ('\n' + '\n'.join(lines[:20]) if lines else '\n\n현재 판매 가능한 재고가 없습니다.'), kinds, total
+
+
+def _stock_board_sync():
+    """재고 보드 메시지 1개 생성 후 계속 수정 (REST)"""
+    import json as _json
+    import requests as _rq
+    cid = _dc_channel('stock')
+    if not cid:
+        return False
+    token = ''
+    for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN'):
+        token = (os.getenv(k) or '').strip()
+        if token:
+            break
+    if not token:
+        return False
+    body, kinds, total = _stock_board_text()
+    payload = {'embeds': [{'author': {'name': 'Apex로블쿠키 · 실시간 재고', 'icon_url': _store_icon_url()},
+                           'title': '재고 현황', 'description': body[:3900], 'color': 0x3AD6A5,
+                           'footer': {'text': '자동 갱신 · 봇 없이 REST 전송'},
+                           'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}]}
+    hdr = {'Authorization': 'Bot ' + token, 'Content-Type': 'application/json'}
+    data = _json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    try:
+        mid = str(db.get_setting('stock_board_msg_id', '') or '').strip()
+        if mid.isdigit():
+            r = _rq.patch('https://discord.com/api/v10/channels/%s/messages/%s' % (cid, mid),
+                          headers=hdr, data=data, timeout=15)
+            if r.status_code in (200, 201):
+                db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+                return True
+        r = _rq.post('https://discord.com/api/v10/channels/%s/messages' % cid,
+                     headers=hdr, data=data, timeout=15)
+        if r.status_code in (200, 201):
+            db.set_setting('stock_board_msg_id', str(r.json().get('id') or ''))
+            db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+            return True
+        logger.warning('[STOCK-BOARD] %s %s' % (r.status_code, r.text[:100]))
+    except Exception as e:
+        logger.warning('[STOCK-BOARD] %s' % e)
+    return False
+
+
+def _ts_utc(txt):
+    import datetime as _dt
+    try:
+        return _dt.datetime.strptime(str(txt)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=_dt.timezone.utc).timestamp()
+    except Exception:
+        return 0.0
+
+
+@app.route('/api/stock-board/sync', methods=['POST'])
+@login_required
+def api_stock_board_sync():
+    ok = _stock_board_sync()
+    return jsonify({'success': ok, 'message': '재고 보드 갱신 완료' if ok else '실패 (stock 채널/토큰 확인)'})
+
+
 # ============ 디스코드 공지(발송 전용) ============
 ANNOUNCE_PRESETS = {
     'buy':           ('🍪 쿠키 바로 구매하기 🍪', '/store/', ''),
