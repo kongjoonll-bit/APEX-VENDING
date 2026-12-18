@@ -1570,6 +1570,15 @@ def api_add_keys(pid):
         return jsonify({'error': '키를 입력해주세요.'}), 400
 
     db.add_keys(pid, key_list)
+    try:
+        _pv = db.get_product(pid) or {}
+        _notify_admin_restock(_pv, len(key_list))
+    except Exception as _re:
+        logger.warning('[RESTOCK] hook %s' % _re)
+    try:
+        _stock_board_sync()
+    except Exception:
+        pass
     count = len(key_list)
 
     product = db.get_product(pid)
@@ -1615,6 +1624,15 @@ def api_add_key_files(pid):
         return jsonify({'error': '업로드할 파일을 선택해주세요.', 'skipped': skipped}), 400
 
     count = db.add_key_files(pid, entries)
+    try:
+        _pv = db.get_product(pid) or {}
+        _notify_admin_restock(_pv, count)
+    except Exception as _re:
+        logger.warning('[RESTOCK] hook %s' % _re)
+    try:
+        _stock_board_sync()
+    except Exception:
+        pass
 
     # 관리자 입고 알림 (DM/채널/웹훅)
     try:
