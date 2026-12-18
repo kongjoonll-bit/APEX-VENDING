@@ -1190,6 +1190,16 @@ def do_buy(pid):
             logger.warning(f"[store] delivery fail: {ex}")
 
     _notify_purchase(order_id, name, product['name'], total, len(keys), uid=str(uid), pid=pid)
+
+    try:
+
+        import main as _m2
+
+        _m2._stock_board_sync()  # board_after_purchase
+
+    except Exception:
+
+        pass
     try:
         session['store_deliveries'] = (links + (session.get('store_deliveries') or []))[:10]
     except Exception:
@@ -1610,6 +1620,11 @@ def _do_purchase(uid, name, pid, qty=1):
         except Exception as ex:
             logger.warning(f"[store] cart delivery: {ex}")
     _notify_purchase(order_id, name, product['name'], total, len(keys), uid=str(uid), pid=pid)
+    try:
+        import main as _m2
+        _m2._stock_board_sync()  # board_after_purchase
+    except Exception:
+        pass
     return True, links, ''
 
 

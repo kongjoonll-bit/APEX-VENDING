@@ -2306,8 +2306,15 @@ def _cookie_check_loop():
 
                 db.set_setting('cookie_last_check_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
                 db.set_setting('cookie_last_summary', _json.dumps(
+
                     {'valid': stat['valid'], 'invalid': stat['invalid'],
                      'unknown': stat['unknown'], 'checked': stat['total']}, ensure_ascii=False))
+                try:
+                    _lb = str(db.get_setting('stock_board_at', '') or '')
+                    if (not _lb) or (time.time() - _ts_utc(_lb) >= 1800):
+                        _stock_board_sync()
+                except Exception as _bex:
+                    logger.warning('[STOCK-BOARD] loop %s' % _bex)
                 logger.info("[쿠키검사] 검사 %d · 유효 %d · 무효 %d · 판단불가 %d"
                             % (stat['total'], stat['valid'], stat['invalid'], stat['unknown']))
                 if stat['bad']:
@@ -2334,6 +2341,7 @@ def _cookie_check_loop():
                             'footer': {'text': 'Apex로블쿠키 · 자동 검사'},
                             'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                         }, fallback='admin_stock_alert_channel')
+                        _stock_board_sync()  # invalid board
                     except Exception:
                         pass
         except Exception as e:
