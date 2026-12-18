@@ -2224,11 +2224,37 @@ def push_key():
     return jsonify({'key': pub})
 
 
+def _ps_file():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'push_subs.json')
+
+
+def _ps_load():
+    try:
+        with open(_ps_file(), encoding='utf-8') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _ps_save(uid, endpoint, sub):
+    data = _ps_load()
+    data[endpoint] = {'user_id': str(uid), 'data': sub}
+    try:
+        os.makedirs(os.path.dirname(_ps_file()), exist_ok=True)
+        with open(_ps_file(), 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception as e:
+        logger.warning(f'[PUSH] save json: {e}')
+
+
 @BP.route('/push/subscribe', methods=['POST'])
 def push_subscribe():
     me = _me()
     if not me:
-        return jsonify({'success': False, 'error': 'login'}), 401
+        if _is_admin_session():
+            me = _admin_me()
+        else:
+            return jsonify({'success': False, 'error': 'login'}), 401
     sub = request.get_json(silent=True) or {}
     endpoint = str(sub.get('endpoint') or '').strip()
     if not endpoint:
@@ -2242,6 +2268,10 @@ def push_subscribe():
                      (str(me['user_id']), endpoint, json.dumps(sub, ensure_ascii=False)))
         conn.commit()
         conn.close()
+        try:
+            _ps_save(str(me['user_id']), endpoint, sub)
+        except Exception as _pe:
+            logger.warning(f'[PUSH] mirror {_pe}')
         return jsonify({'success': True})
     except Exception as e:
         logger.warning(f"[PUSH] save: {e}")

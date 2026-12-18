@@ -2436,7 +2436,7 @@ def api_channels_test():
     emb = {
         'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
         'title': '%s 알림 테스트' % DC_KINDS[kind][1],
-        'description': '이 채널로 알림이 정상 발송됩니다.\n\n› 봇 없이 REST로 전송됩니다.',
+        'description': '이 채널로 알림이 정상 발송됩니다.',
         'color': 0x3AD6A5,
         'footer': {'text': 'Apex로블쿠키 · 알림 테스트'},
     }
@@ -2514,7 +2514,7 @@ def _stock_board_sync():
             'title': '재고 현황',
             'description': body[:3900],
             'color': 0x3AD6A5,
-            'footer': {'text': '자동 갱신 · 봇 없이 REST 전송'},
+            'footer': {'text': '30분마다 자동 갱신'},
             'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         }]
     }
