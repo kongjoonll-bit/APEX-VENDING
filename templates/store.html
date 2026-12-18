@@ -1513,7 +1513,10 @@ function rlSpin(){
 
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
     {% for r in reviews %}
-    <div class="card">
+    <div class="card rev-card" onclick="revOpen(this)"
+         data-p="{{ (r.product_name or '후기')|e }}" data-u="{{ r.username|e }}"
+         data-d="{{ r.created_at }}" data-s="{{ r.rating|int }}"
+         data-c="{{ r.content|e }}" data-img="{{ r.id if r.has_img else '' }}">
       {% if r.has_img %}
       <div class="revimg">
         <img src="/store/review-image/{{ r.id }}" alt="후기 이미지" loading="lazy">
@@ -1523,7 +1526,7 @@ function rlSpin(){
         <h3>{{ r.product_name or '후기' }}</h3>
         <span class="pill ok">{{ '★' * (r.rating|int) }}</span>
       </div>
-      <p class="desc" style="min-height:64px;color:#cfd8e6">{{ r.content }}</p>
+      <p class="desc rev-clamp" style="min-height:64px;color:#cfd8e6">{{ r.content }}</p>
       <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px;margin-top:8px">
         <span>{{ r.username }}</span><span>{{ r.created_at }}</span>
       </div>
@@ -1540,6 +1543,57 @@ function rlSpin(){
   </div>
 {% endif %}
 </main>
+
+
+<div id="revModal" onclick="if(event.target===this)revClose()">
+  <div class="rev-sheet" role="dialog" aria-modal="true">
+    <button class="rev-x" onclick="revClose()" aria-label="닫기">×</button>
+    <div class="rev-h"><h3 id="revP">후기</h3><span class="pill ok" id="revS">★★★★★</span></div>
+    <div class="rev-meta"><span id="revU"></span><span id="revD"></span></div>
+    <img id="revImgBig" alt="" style="display:none">
+    <p id="revC"></p>
+  </div>
+</div>
+<style>
+.rev-card{cursor:pointer;transition:transform .18s,border-color .18s}
+.rev-card:hover{transform:translateY(-2px);border-color:rgba(58,214,165,.34)}
+.rev-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#revModal{position:fixed;inset:0;z-index:900;display:none;align-items:center;justify-content:center;
+  padding:18px;background:rgba(4,7,12,.72);backdrop-filter:blur(6px)}
+#revModal.on{display:flex}
+.rev-sheet{position:relative;width:min(560px,100%);max-height:80vh;overflow:auto;padding:22px 22px 24px;
+  border-radius:20px;border:1px solid rgba(148,163,184,.22);
+  background:linear-gradient(180deg,rgba(20,26,38,.99),rgba(9,13,20,.99));
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.9);animation:revIn .22s ease}
+@keyframes revIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.rev-x{position:absolute;right:12px;top:10px;width:30px;height:30px;border:0;border-radius:9px;cursor:pointer;
+  background:rgba(148,163,184,.12);color:#b9c7db;font-size:17px;line-height:1}
+.rev-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-right:34px}
+.rev-h h3{margin:0;font-size:16.5px;font-weight:900;color:#fff}
+.rev-meta{display:flex;justify-content:space-between;color:#6e7d90;font-size:11.5px;margin-top:8px}
+#revC{margin:14px 0 0;font-size:13.5px;line-height:1.8;color:#dbe5f2;white-space:pre-wrap;word-break:break-word}
+#revImgBig{display:block;max-width:100%;border-radius:14px;margin-top:12px;border:1px solid rgba(148,163,184,.2)}
+</style>
+<script>
+function revOpen(el){
+  var d = el.dataset, m = document.getElementById('revModal');
+  document.getElementById('revP').textContent = d.p || '후기';
+  document.getElementById('revS').textContent = '★'.repeat(parseInt(d.s || 5, 10));
+  document.getElementById('revU').textContent = d.u || '';
+  document.getElementById('revD').textContent = d.d || '';
+  document.getElementById('revC').textContent = d.c || '';
+  var img = document.getElementById('revImgBig');
+  if(d.img){ img.src = '/store/review-image/' + d.img; img.style.display = 'block'; }
+  else { img.style.display = 'none'; img.removeAttribute('src'); }
+  m.classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+function revClose(){
+  document.getElementById('revModal').classList.remove('on');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') revClose(); });
+</script>
 
 <footer>
   <span>© 2026 APEX VENDING · STORE</span>
