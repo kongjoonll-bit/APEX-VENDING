@@ -648,6 +648,17 @@ def _notify_admin_restock(product, added, total_stock=None):
     text = ("입고 알림\n상품: %s\n추가: %s개\n현재 재고: %s개"
             % (name, added, stock))
 
+    # 입고 카드 이미지 (봇과 동일 렌더러)
+    _png = None
+    try:
+        import card_render as _cards
+        if _cards.available():
+            _png = _cards.render_card(_cards.stock_spec(
+                'Apex로블쿠키', name, str((product or {}).get('category') or ''),
+                int((product or {}).get('price') or 0), int(added or 0), int(stock)))
+    except Exception as _ce:
+        logger.warning(f"[RESTOCK] 카드 생성 실패: {_ce}")
+
     # 1) 관리자 DM
     raw_ids = str(db.get_setting('admin_alert_dm_ids', '') or '')
     ids = [x for x in raw_ids.replace(',', ' ').split() if x.strip().isdigit()]
@@ -672,11 +683,19 @@ def _notify_admin_restock(product, added, total_stock=None):
         cid = ''
     if cid.isdigit():
         try:
-            token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
-            if token:
-                requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
-                              headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
-                              json={'content': text}, timeout=10)
+            if _png:
+                import store_page as _sp2
+                _sp2._discord_post_file(cid, _png, {
+                    'color': 0x3AD6A5,
+                    'author': {'name': 'APEX VENDING · 재고 입고'},
+                    'image': {'url': 'attachment://restock.png'},
+                }, filename='restock.png')
+            else:
+                token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
+                if token:
+                    requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
+                                  headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
+                                  json={'content': text}, timeout=10)
         except Exception as e:
             logger.warning(f"[RESTOCK] 채널 실패: {e}")
 
