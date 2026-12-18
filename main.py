@@ -2287,6 +2287,18 @@ def _cookie_check_loop():
                                       '무효 %d개 → 판매 제외: %s' % (len(stat['bad']), ', '.join(names)))
                     except Exception:
                         pass
+                    try:
+                        _dc_notify('invalid', embed={
+                            'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
+                            'title': '⚠️ 무효 쿠키 %d개 감지' % len(stat['bad']),
+                            'description': '판매 대상에서 자동 제외되었습니다.\n\n' +
+                                           '\n'.join('› ' + n for n in names),
+                            'color': 0xE05A5A,
+                            'footer': {'text': 'Apex로블쿠키 · 자동 검사'},
+                            'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                        }, fallback='admin_stock_alert_channel')
+                    except Exception:
+                        pass
         except Exception as e:
             logger.warning(f"[쿠키검사] loop: {e}")
         try:
@@ -2311,6 +2323,80 @@ try:
     logger.info("[COOKIE-CHECK] 3분 쿠키 유효성 검사 루프 시작")
 except Exception as _e:
     logger.warning(f"[COOKIE-CHECK] 시작 실패: {_e}")
+
+
+# ============ 디스코드 REST 알림 (봇 게이트웨이 불필요) ============
+DC_KINDS = {
+    'stock':    ('stock_channel_id', '실시간 재고'),
+    'restock':  ('admin_stock_alert_channel', '입고 알림'),
+    'stockreq': ('stock_request_channel_id', '재고 요청'),
+    'invalid':  ('invalid_cookie_channel_id', '무효 쿠키'),
+    'purchase': ('purchase_log_channel_id', '구매 로그'),
+    'deposit':  ('deposit_log_channel_id', '충전 로그'),
+}
+
+
+def _dc_channel(kind, fallback=''):
+    key = DC_KINDS.get(kind, (None, ''))[0]
+    if not key:
+        return ''
+    try:
+        cid = str(db.get_setting(key, '') or '').strip()
+        if not cid.isdigit() and fallback:
+            cid = str(db.get_setting(fallback, '') or '').strip()
+        return cid if cid.isdigit() else ''
+    except Exception:
+        return ''
+
+
+def _dc_notify(kind, embed=None, content=None, fallback=''):
+    """kind 채널로 REST 메시지 전송 → bool"""
+    cid = _dc_channel(kind, fallback)
+    if not cid:
+        return False
+    try:
+        import store_page as _sp
+        return bool(_sp._discord_post(cid, embed=embed, content=content))
+    except Exception as e:
+        logger.warning(f"[DC-NOTIFY] {kind}: {e}")
+        return False
+
+
+@app.route('/api/channels', methods=['GET', 'POST'])
+@login_required
+def api_channels():
+    if request.method == 'GET':
+        return jsonify({k: {'label': v[1], 'channel': _dc_channel(k)} for k, v in DC_KINDS.items()})
+    data = request.get_json(silent=True) or {}
+    saved = {}
+    for kind, val in (data or {}).items():
+        if kind not in DC_KINDS:
+            continue
+        key = DC_KINDS[kind][0]
+        cid = str(val or '').strip()
+        if cid and not cid.isdigit():
+            return jsonify({'success': False, 'error': '%s: 채널 ID는 숫자만 가능합니다' % kind})
+        db.set_setting(key, cid)
+        saved[kind] = cid
+    return jsonify({'success': True, 'saved': saved, 'message': '채널 설정 저장 완료'})
+
+
+@app.route('/api/channels/test', methods=['POST'])
+@login_required
+def api_channels_test():
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get('kind') or '').strip()
+    if kind not in DC_KINDS:
+        return jsonify({'success': False, 'error': '알 수 없는 종류'})
+    emb = {
+        'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
+        'title': '%s 알림 테스트' % DC_KINDS[kind][1],
+        'description': '이 채널로 알림이 정상 발송됩니다.\n\n› 봇 없이 REST로 전송됩니다.',
+        'color': 0x3AD6A5,
+        'footer': {'text': 'Apex로블쿠키 · 알림 테스트'},
+    }
+    ok = _dc_notify(kind, embed=emb, fallback='stock_channel_id' if kind == 'restock' else '')
+    return jsonify({'success': ok, 'message': '발송 완료' if ok else '실패 (채널 ID/토큰/권한 확인)'})
 
 
 # ============ 디스코드 공지(발송 전용) ============
