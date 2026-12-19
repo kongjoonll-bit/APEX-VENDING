@@ -2508,7 +2508,6 @@ def _stock_board_sync():
         logger.warning('[STOCK-BOARD] render: %s' % e)
 
     payload = {
-        'content': '**재고 현황** · %d종 / %d개' % (kinds, total),
         'embeds': [{
             'author': {'name': 'Apex로블쿠키 · 실시간 재고', 'icon_url': _store_icon_url()},
             'title': '재고 현황',
@@ -2524,10 +2523,25 @@ def _stock_board_sync():
 
     hdr = {'Authorization': 'Bot ' + token}
     base = 'https://discord.com/api/v10/channels/%s/messages' % cid
+    mid = ''
     try:
-        old = str(db.get_setting('stock_board_msg_id', '') or '').strip()
-        if old.isdigit():
-            _rq.delete('%s/%s' % (base, old), headers=hdr, timeout=10)
+        mid = str(db.get_setting('stock_board_msg_id', '') or '').strip()
+    except Exception:
+        mid = ''
+    try:
+        if mid.isdigit() and png:
+            r = _rq.patch('%s/%s' % (base, mid), headers=hdr,
+                          data={'payload_json': _json.dumps(payload, ensure_ascii=False)},
+                          files={'files[0]': ('stock_board.png', png, 'image/png')}, timeout=25)
+            if r.status_code in (200, 201):
+                db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+                return True
+        if mid.isdigit() and not png:
+            r = _rq.patch('%s/%s' % (base, mid), headers={**hdr, 'Content-Type': 'application/json'},
+                          data=_json.dumps(payload, ensure_ascii=False).encode('utf-8'), timeout=20)
+            if r.status_code in (200, 201):
+                db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+                return True
         if png:
             r = _rq.post(base, headers=hdr,
                          data={'payload_json': _json.dumps(payload, ensure_ascii=False)},
@@ -2539,7 +2553,7 @@ def _stock_board_sync():
             db.set_setting('stock_board_msg_id', str(r.json().get('id') or ''))
             db.set_setting('stock_board_at', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
             return True
-        logger.warning('[STOCK-BOARD] %s %s' % (r.status_code, r.text[:120]))
+        logger.warning('[STOCK-BOARD] %s %s' % (r.status_code, r.text[:100]))
     except Exception as e:
         logger.warning('[STOCK-BOARD] %s' % e)
     return False

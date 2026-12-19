@@ -933,7 +933,7 @@ def reviews_page():
         conn = db.get_conn()
         c = conn.cursor()
         c.execute("SELECT id, username, product_name, rating, content, created_at, "
-                  "(image IS NOT NULL) AS has_img FROM store_reviews ORDER BY id DESC LIMIT 40")
+                  "(image IS NOT NULL) AS has_img FROM store_reviews ORDER BY id DESC LIMIT 500")
         rows = [dict(r) for r in c.fetchall()]
         conn.close()
     except Exception:
