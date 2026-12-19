@@ -741,15 +741,26 @@ def _notify_admin_restock(product, added, total_stock=None):
             lines.append('입고 +%s개 · 현재 %s개 · %s원' % (int(added or 0), int(stock), format(price, ',')))
             lines.append('')
             lines.append('> 대시보드 입고')
-            content = '\n'.join(lines).strip()
+            # 멘션만 content(핑용), 요약 텍스트는 임베드 description 안으로
+            ping = ''
+            for ln in lines:
+                if ln.startswith('<@&') or ln.startswith('<#'):
+                    ping = (ping + ' ' + ln).strip()
+            desc_lines = ['**%s %s개 입고완료**' % (name, int(added or 0)),
+                          '입고 +%s개 · 현재 %s개 · %s원' % (int(added or 0), int(stock), format(price, ','))]
+            embed = {
+                'color': 0x3AD6A5,
+                'author': {'name': 'APEX VENDING · 재고 입고'},
+                'description': '\n'.join(desc_lines) + '\n\n> 대시보드 입고',
+                'footer': {'text': 'Apex로블쿠키 · 재고 입고'},
+                'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            }
             if _png:
-                _sp3._discord_post_file(cid, _png, {
-                    'color': 0x3AD6A5,
-                    'author': {'name': 'APEX VENDING · 재고 입고'},
-                    'image': {'url': 'attachment://restock.png'},
-                }, filename='restock.png', content=content)
+                embed['image'] = {'url': 'attachment://restock.png'}
+                _sp3._discord_post_file(cid, _png, embed, filename='restock.png',
+                                        content=(ping or None))
             else:
-                _sp3._discord_post(cid, content=content)
+                _sp3._discord_post(cid, embed=embed, content=(ping or None))
         except Exception as e:
             logger.warning(f"[RESTOCK] 채널 실패: {e}")
 
