@@ -2829,8 +2829,10 @@ def _ann_send_one(preset, channel=None):
         return False, '채널 ID 없음'
     try:
         import store_page as _sp
-        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note, preset),
-                               components=_announce_components(url))
+        big = (preset == 'buy')
+        content = ('# %s\n\n' % title) if big else None
+        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note, preset, big_head=big),
+                               content=content, components=_announce_components(url))
     except Exception as e:
         return False, str(e)[:120]
     if ok:
@@ -2888,7 +2890,7 @@ ANNOUNCE_DETAIL = {
 }
 
 
-def _announce_embed(title, url, note='', preset=''):
+def _announce_embed(title, url, note='', preset='', big_head=False):
     """프리셋별 고급 임베드 (필드 그리드 + CTA 링크 버튼)"""
     detail = ANNOUNCE_DETAIL.get(preset) or {}
     lead = detail.get('lead') or ''
@@ -2915,9 +2917,8 @@ def _announce_embed(title, url, note='', preset=''):
         desc.append(lead)
     desc.append('[**지금 바로 구매하기 →**](%s)' % url)
 
-    return {
+    emb = {
         'author': {'name': 'APEX · 로블쿠키', 'icon_url': _store_icon_url()},
-        'title': title,
         'url': url,
         'description': '\n'.join(desc)[:1500],
         'color': 0x3AD6A5,
@@ -2926,6 +2927,9 @@ def _announce_embed(title, url, note='', preset=''):
         'footer': {'text': 'Apex로블쿠키 · 24/7 자동배송', 'icon_url': _store_icon_url()},
         'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
+    if not big_head:
+        emb['title'] = title
+    return emb
 
 
 def _announce_components(url):
