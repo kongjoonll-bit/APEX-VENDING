@@ -1440,8 +1440,7 @@ def dashboard():
         stock_requests=stock_requests,
         open_stock_requests=open_stock_requests,
         tier_cfg=tier_cfg,
-        partner_hide_channels=partner_hide_channels,
-        super_admin=(str(session.get('admin_user', '')).strip().lower() == 'kongqn0423')
+        partner_hide_channels=partner_hide_channels
     )
 
 # ============ API ROUTES ============
@@ -1778,8 +1777,6 @@ def api_get_keys():
 @app.route('/api/keys/<int:kid>', methods=['DELETE'])
 @login_required
 def api_delete_key(kid):
-    if str(session.get('admin_user', '')).strip().lower() != 'kongqn0423':
-        return jsonify({'success': False, 'error': '쿠키 삭제는 kongqn0423 계정만 가능합니다.'}), 403
     db.delete_key(kid)
     return jsonify({'success': True})
 

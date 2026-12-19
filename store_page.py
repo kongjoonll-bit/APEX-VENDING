@@ -944,9 +944,9 @@ def reviews_page():
         prods = []
     return render_template_string(
         TEMPLATE, page='reviews', me=_me(), products=prods, cats=[], rate=0, reviews=rows,
+        is_admin=_is_admin_session(),
         fmt=_fmt, csrf=_csrf(), base=_base_url(),
         err=request.args.get('err'), ok=request.args.get('ok'),
-        is_admin=_is_admin_session(),
         orders=[], deliveries=[], charges=[], kst=_kst().strftime('%Y.%m.%d %H:%M'))
 
 
