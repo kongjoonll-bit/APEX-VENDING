@@ -719,21 +719,46 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
             <h2>{{ bot_name }}</h2>
             <p>ADMIN CONSOLE</p>
         </div>
-        <nav>
-            <a href="#" class="active" data-tab="overview"><i class="fas fa-home"></i><span>대시보드</span></a>
-            <a href="#" data-tab="orders"><i class="fas fa-shopping-cart"></i><span>주문 관리</span></a>
-            <a href="#" data-tab="products"><i class="fas fa-box"></i><span>상품 관리</span></a>
-            <a href="#" data-tab="keys"><i class="fas fa-boxes-stacked"></i><span>재고 관리</span></a>
-            <a href="#" data-tab="users"><i class="fas fa-users"></i><span>유저 관리</span></a>
-            <a href="#" data-tab="coupons"><i class="fas fa-ticket"></i><span>쿠폰 관리</span></a>
-            <a href="#" data-tab="notice"><i class="fas fa-bullhorn"></i><span>공지 보내기</span></a>
-            <a href="#" data-tab="depositlog"><i class="fas fa-history"></i><span>입금 로그</span></a>
-        <a href="#" data-tab="deliveries"><i class="fas fa-link"></i><span>전달 관리</span></a>
-            <a href="#" data-tab="stockreq"><i class="fas fa-inbox"></i><span>재고 요청{% if open_stock_requests %} <b style="color:#f59e0b">({{ open_stock_requests }})</b>{% endif %}</span></a>
+        <nav id="apxNav">
+            <div class="apxSearch">
+                <i class="fas fa-search"></i>
+                <input id="apxSearchInput" placeholder="메뉴 검색" autocomplete="off">
+            </div>
+
+            <div class="apxGroup">
+                <div class="apxGroupT">운영</div>
+                <a href="#" class="active" data-tab="overview"><i class="fas fa-home"></i><span>대시보드</span></a>
+                <a href="#" data-tab="orders"><i class="fas fa-shopping-cart"></i><span>주문 관리</span></a>
+                <a href="#" data-tab="deliveries"><i class="fas fa-link"></i><span>전달(배송) 관리</span></a>
+            </div>
+
+            <div class="apxGroup">
+                <div class="apxGroupT">상품 · 재고</div>
+                <a href="#" data-tab="products"><i class="fas fa-box"></i><span>상품 관리</span></a>
+                <a href="#" data-tab="keys"><i class="fas fa-boxes-stacked"></i><span>재고 관리</span></a>
+                <a href="#" data-tab="stockreq"><i class="fas fa-inbox"></i><span>재고 요청{% if open_stock_requests %} <b style="color:#f59e0b">({{ open_stock_requests }})</b>{% endif %}</span></a>
+            </div>
+
+            <div class="apxGroup">
+                <div class="apxGroupT">유저 · 결제</div>
+                <a href="#" data-tab="users"><i class="fas fa-users"></i><span>유저 관리</span></a>
+                <a href="#" data-tab="depositlog"><i class="fas fa-history"></i><span>입금 · 충전 로그</span></a>
+                <a href="#" data-tab="coupons"><i class="fas fa-ticket"></i><span>쿠폰 관리</span></a>
+            </div>
+
+            <div class="apxGroup">
+                <div class="apxGroupT">알림 · 공지</div>
+                <a href="#" data-tab="notice"><i class="fas fa-bullhorn"></i><span>공지 보내기</span></a>
+            </div>
+
+            <div class="apxGroup">
+                <div class="apxGroupT">시스템</div>
                 <a href="#" data-tab="ops"><i class="fas fa-sliders-h"></i><span>운영 설정</span></a>
                 <a href="#" data-tab="settings"><i class="fas fa-cog"></i><span>설정</span></a>
-            <a href="#" data-tab="admins"><i class="fas fa-user-shield"></i><span>관리자</span></a>
-        </nav>
+                <a href="#" data-tab="admins"><i class="fas fa-user-shield"></i><span>관리자</span></a>
+            </div>
+            <div id="apxNoResult">검색 결과 없음</div>
+        </nav></nav>
         <div class="logout">
             <a href="/logout"><i class="fas fa-sign-out-alt"></i> 로그아웃</a>
         </div>
@@ -3963,6 +3988,83 @@ async function ppSend(){
   }catch(e){ out.textContent = '✖ ' + e; }
 }
 document.addEventListener('DOMContentLoaded', ppLoad);
+</script>
+
+<style id="apxShellCss">
+body{background:#070a10}
+.sidebar{width:250px!important;padding:18px 14px!important;display:flex;flex-direction:column;gap:12px;
+  background:linear-gradient(180deg,rgba(13,18,26,.98),rgba(8,11,16,.99))!important;
+  border-right:1px solid rgba(148,163,184,.14)!important;position:fixed;inset:0 auto 0 0;overflow:hidden}
+.sidebar .logo{padding:4px 8px 12px!important;border-bottom:1px solid rgba(148,163,184,.14)}
+.sidebar .logo .cat{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;
+  background:linear-gradient(140deg,#8ef0c9,#3AD6A5);color:#04121a;font-weight:900;font-size:16px}
+.sidebar .logo h2{font-size:14px!important;margin:8px 0 2px!important}
+.sidebar .logo p{font-size:8.5px!important;letter-spacing:.22em;color:#5f6d80!important}
+#apxNav{flex:1;overflow-y:auto;padding:4px 2px 10px;display:flex;flex-direction:column;gap:13px}
+#apxNav::-webkit-scrollbar{width:5px}
+#apxNav::-webkit-scrollbar-thumb{background:rgba(148,163,184,.22);border-radius:3px}
+.apxSearch{position:relative}
+.apxSearch i{position:absolute;left:10px;top:10px;font-size:11px;color:#5f6d80}
+.apxSearch input{width:100%;height:33px;padding:0 10px 0 28px;border-radius:10px;font-size:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.16);color:#dbe6f3;outline:none}
+.apxSearch input:focus{border-color:rgba(58,214,165,.45);background:rgba(58,214,165,.06)}
+.apxGroupT{font-size:9.5px;font-weight:900;letter-spacing:.18em;color:#55637a;padding:0 10px 6px}
+.apxGroup a{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:10px;margin-bottom:2px;
+  color:#a9b7c8!important;text-decoration:none;font-size:12.5px;font-weight:700;transition:.16s}
+.apxGroup a i{width:14px;text-align:center;font-size:12px;opacity:.85}
+.apxGroup a:hover{background:rgba(255,255,255,.05);color:#eaf1fa!important}
+.apxGroup a.active{background:linear-gradient(90deg,rgba(58,214,165,.16),rgba(58,214,165,.02));
+  color:#8ef0c9!important;box-shadow:inset 2px 0 0 #3AD6A5}
+#apxNoResult{display:none;font-size:11.5px;color:#5f6d80;padding:8px 12px}
+.sidebar .logout{margin-top:auto;padding-top:10px;border-top:1px solid rgba(148,163,184,.14)}
+.sidebar .logout a{font-size:12px}
+.main{margin-left:250px!important;padding:22px 26px 60px!important;
+  background:radial-gradient(900px 400px at 90% -10%,rgba(58,214,165,.06),transparent 70%),#070a10}
+.main .header{margin-bottom:16px;padding-bottom:13px;border-bottom:1px solid rgba(148,163,184,.14)}
+.main .header h1{font-size:19px!important;letter-spacing:-.3px}
+.card{border-radius:16px!important;border:1px solid rgba(148,163,184,.14)!important;
+  background:linear-gradient(180deg,rgba(19,24,33,.92),rgba(12,16,22,.96))!important;
+  box-shadow:0 20px 40px -32px rgba(0,0,0,.9)}
+.card h3{color:#e6eef8;margin:0 0 11px!important}
+.card h3 i{color:#8ef0c9;margin-right:6px}
+.btn{border-radius:10px!important}
+input,select,textarea{border-radius:10px!important}
+@media(max-width:900px){
+  .sidebar{width:100%!important;height:auto;inset:0 0 auto 0;flex-direction:row;align-items:center;
+    gap:8px;padding:9px 12px!important;border-right:0!important;border-bottom:1px solid rgba(148,163,184,.14);z-index:90}
+  .sidebar .logo{display:none}
+  #apxNav{flex-direction:row;overflow-x:auto;gap:4px;padding:0}
+  .apxGroup{display:contents}
+  .apxGroupT{display:none}
+  .apxSearch{min-width:120px}
+  .apxGroup a{white-space:nowrap;padding:6px 9px;font-size:11.5px}
+  .sidebar .logout{border:0;margin:0;padding:0}
+  .main{margin-left:0!important;padding:68px 13px 50px!important}
+}
+</style>
+<script id="apxShellJs">
+(function(){
+  var input = document.getElementById('apxSearchInput');
+  var links = Array.prototype.slice.call(document.querySelectorAll('#apxNav .apxGroup a'));
+  function filter(){
+    var q = (input.value || '').trim().toLowerCase();
+    var shown = 0;
+    links.forEach(function(a){
+      var hit = !q || (a.textContent || '').toLowerCase().indexOf(q) >= 0;
+      a.style.display = hit ? '' : 'none';
+      if(hit) shown++;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#apxNav .apxGroup'), function(g){
+      var any = Array.prototype.some.call(g.querySelectorAll('a'), function(a){ return a.style.display !== 'none'; });
+      g.style.display = any ? '' : 'none';
+    });
+    var nr = document.getElementById('apxNoResult');
+    if(nr) nr.style.display = shown ? 'none' : 'block';
+  }
+  if(input) input.addEventListener('input', filter);
+  var active = document.querySelector('#apxNav a.active');
+  if(active) active.scrollIntoView({block: 'nearest'});
+})();
 </script>
 </body>
 </html>
