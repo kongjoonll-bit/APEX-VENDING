@@ -387,7 +387,7 @@ def _me():
 
 
 # ============ Discord 알림 (봇 미개입 · REST 직접) ============
-def _discord_post(channel_id, embed=None, content=None):
+def _discord_post(channel_id, embed=None, content=None, components=None):
     token = ''
     for k in ('DISCORD_TOKEN', 'DISCORD_BOT_TOKEN', 'BOT_TOKEN'):
         if (os.getenv(k) or '').strip():

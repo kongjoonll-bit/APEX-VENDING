@@ -2829,7 +2829,8 @@ def _ann_send_one(preset, channel=None):
         return False, '채널 ID 없음'
     try:
         import store_page as _sp
-        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note, preset))
+        ok = _sp._discord_post(cid, embed=_announce_embed(title, url, note, preset),
+                               components=_announce_components(url))
     except Exception as e:
         return False, str(e)[:120]
     if ok:
@@ -2888,32 +2889,50 @@ ANNOUNCE_DETAIL = {
 
 
 def _announce_embed(title, url, note='', preset=''):
-    """프리셋별 설명이 붙은 임베드 (깔끔 · 링크 클릭 가능)"""
+    """프리셋별 고급 임베드 (필드 그리드 + CTA 링크 버튼)"""
     detail = ANNOUNCE_DETAIL.get(preset) or {}
-    lines = []
     lead = detail.get('lead') or ''
-    if lead:
-        lines.append(lead)
-    lines.append('[**링크 열기 →**](%s)' % url)
     pts = detail.get('points') or []
-    if pts:
-        lines.append('')
-        lines.append('\n'.join('› ' + p for p in pts))
     tail = note or detail.get('note') or ''
-    if tail:
-        lines.append('')
-        lines.append('> ' + tail)
+
+    fields = []
+    icon = {'자동 배송': '⚡', '배송': '⚡', 'PIN': '🔐', '포인트': '💰',
+            '24시간': '🌙', '재고': '📦', '알림': '🔔', '후기': '⭐'}
+    for p in pts:
+        clean = p.replace('**', '').strip()
+        if not clean:
+            continue
+        head = clean.split('·')[0].strip() if '·' in clean else clean[:10]
+        emoji = '▸'
+        for k, v in icon.items():
+            if k in clean:
+                emoji = v
+                break
+        fields.append({'name': '%s %s' % (emoji, head), 'value': clean, 'inline': True})
+
+    desc = []
+    if lead:
+        desc.append(lead)
+    desc.append('[**지금 바로 구매하기 →**](%s)' % url)
+
     return {
-        'author': {'name': 'Apex로블쿠키', 'icon_url': _store_icon_url()},
+        'author': {'name': 'APEX · 로블쿠키', 'icon_url': _store_icon_url()},
         'title': title,
         'url': url,
-        'description': '\n'.join(lines)[:4000],
+        'description': '\n'.join(desc)[:1500],
         'color': 0x3AD6A5,
         'thumbnail': {'url': _store_icon_url()},
-        'footer': {'text': 'Apex로블쿠키 · apex-cookie.shop', 'icon_url': _store_icon_url()},
+        'fields': fields[:6],
+        'footer': {'text': 'Apex로블쿠키 · 24/7 자동배송', 'icon_url': _store_icon_url()},
         'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
 
+
+def _announce_components(url):
+    return [{'type': 1, 'components': [
+        {'type': 2, 'style': 5, 'label': '🛒 사이트 열기', 'url': url},
+        {'type': 2, 'style': 5, 'label': '📖 사용법', 'url': url.rsplit('/', 1)[0] + '/guide'},
+    ]}]
 
 def _store_icon_url():
     base = (db.get_setting('dashboard_url', '') or 'https://apex-cookie.shop').rstrip('/')
