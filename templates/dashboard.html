@@ -4299,5 +4299,17 @@ async function ntSend(){
 }
 document.addEventListener('DOMContentLoaded', ntLoad);
 </script>
+
+<script id="noSW">
+(function(){
+  try{
+    if('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations){
+      navigator.serviceWorker.getRegistrations().then(function(rs){
+        rs.forEach(function(r){ try{ r.unregister(); }catch(e){} });
+      });
+    }
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
