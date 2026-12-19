@@ -2576,6 +2576,58 @@ def api_stock_board_sync():
     return jsonify({'success': ok, 'message': '재고 보드 갱신 완료' if ok else '실패 (stock 채널/토큰 확인)'})
 
 
+# ============ 사이트 텍스트 공지 ============
+def _site_notice_ensure():
+    conn = db.get_conn()
+    conn.execute("CREATE TABLE IF NOT EXISTS site_notices ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, url TEXT, "
+                 "active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+    conn.commit()
+    return conn
+
+
+@app.route('/api/notice/list')
+@login_required
+def api_site_notice_list():
+    conn = _site_notice_ensure()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, title, body, url, active, created_at FROM site_notices ORDER BY id DESC LIMIT 30")]
+        return jsonify({'notices': rows})
+    finally:
+        conn.close()
+
+
+@app.route('/api/notice/create', methods=['POST'])
+@login_required
+def api_site_notice_create():
+    data = request.get_json(silent=True) or {}
+    title = str(data.get('title') or '').strip()[:90]
+    body = str(data.get('body') or '').strip()[:800]
+    if not title:
+        return jsonify({'success': False, 'error': '제목을 입력해 주세요.'})
+    conn = _site_notice_ensure()
+    try:
+        cur = conn.execute("INSERT INTO site_notices (title, body, url) VALUES (?,?,?)",
+                           (title, body, str(data.get('url') or '').strip()[:300]))
+        conn.commit()
+        return jsonify({'success': True, 'id': cur.lastrowid, 'message': '공지 등록 완료'})
+    finally:
+        conn.close()
+
+
+@app.route('/api/notice/<int:nid>', methods=['DELETE'])
+@login_required
+def api_site_notice_delete(nid):
+    conn = _site_notice_ensure()
+    try:
+        conn.execute("DELETE FROM site_notices WHERE id=?", (nid,))
+        conn.commit()
+        return jsonify({'success': True, 'message': '삭제 완료'})
+    finally:
+        conn.close()
+
+
 # ============ 사이트 팝업 공지 ============
 def _popup_ensure():
     conn = db.get_conn()

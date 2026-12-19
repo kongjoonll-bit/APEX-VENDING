@@ -391,6 +391,30 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   </section>
 
 
+
+  {% if notices %}
+  <div class="ntc">
+    <style>
+    .ntc{margin:14px 0 0;border-radius:14px;border:1px solid rgba(240,199,94,.28);
+      background:linear-gradient(90deg,rgba(240,199,94,.10),rgba(240,199,94,.02));padding:12px 14px}
+    .ntc .h{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:900;letter-spacing:.12em;
+      color:#f0c75e;margin-bottom:6px}
+    .ntc .h i{width:6px;height:6px;border-radius:50%;background:#f0c75e;display:inline-block}
+    .ntc .t{font-size:13.5px;font-weight:800;color:#f3f7fd}
+    .ntc .b{margin-top:4px;font-size:12.5px;line-height:1.7;color:#c9d6e6;white-space:pre-wrap}
+    .ntc .d{margin-top:6px;font-size:10.5px;color:#7b8a9d}
+    </style>
+    {% for n in notices %}
+    <div style="margin-bottom:{{ '10px' if not loop.last else '0' }}">
+      <div class="h"><i></i>공지</div>
+      <div class="t">{{ n.title }}</div>
+      {% if n.body %}<div class="b">{{ n.body }}</div>{% endif %}
+      <div class="d">{{ n.created_at[:16] }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   {% if cstats is defined %}
   <section class="ckx" data-last="{{ ck_last_ts }}" data-interval="{{ ck_interval }}">
     <style>

@@ -356,6 +356,25 @@ def _strptime_utc(raw):
         return 0
 
 
+def _site_notices():
+    try:
+        conn = db.get_conn()
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS site_notices ("
+                         "id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, url TEXT, "
+                         "active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+            conn.commit()
+        except Exception:
+            pass
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, title, body, url, created_at FROM site_notices WHERE IFNULL(active,1)=1 "
+            "ORDER BY id DESC LIMIT 2")]
+        conn.close()
+        return rows
+    except Exception:
+        return []
+
+
 def _me():
     uid = _uid()
     if not uid:
@@ -700,7 +719,7 @@ def index():
         TEMPLATE, page='home', me=me, products=products, cats=cats, rate=rate, fmt=_fmt,
         csrf=_csrf(), err=request.args.get('err'), ok=request.args.get('ok'),
         base=_base_url(), reviews=[], orders=[], deliveries=[], charges=[],
-        hot_ids=hot_ids, live=live, stats=stats,
+        hot_ids=hot_ids, live=live, stats=stats, notices=_site_notices(),
         cstats=cstats, ck_interval=ck_interval, ck_last_ts=ck_last_ts,
         cart_count=cart_count, cart_sum=cart_sum,
         kst=_kst().strftime('%Y.%m.%d %H:%M'))
