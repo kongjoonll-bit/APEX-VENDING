@@ -1060,7 +1060,7 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
 </style>
 
 <div class="sec-head">
-  <div><h2>구매로그</h2><p>실시간 구매 내역 · 최근 {{ logs_count }}건</p></div>
+  <div><h2>구매로그</h2><p>구매 내역 · 전체 {{ logs_count }}건</p></div>
 </div>
 
 <div class="lg-rail">{{ logs_html|safe }}</div>
@@ -1442,7 +1442,7 @@ function rlSpin(){
 
 {% if page == 'reviews' %}
   <div class="sec-head" style="margin-top:6px">
-    <div><h2>고객 후기</h2><p>실제 구매자 후기 · 최신 40건</p></div>
+    <div><h2>고객 후기</h2><p>실제 구매자 후기 · 전체 {{ reviews|length }}건</p></div>
     {% if me %}<a class="btn btn-primary" href="#write">후기 작성</a>{% endif %}
   </div>
 
