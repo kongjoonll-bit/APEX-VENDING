@@ -2566,6 +2566,92 @@ def api_stock_board_sync():
     return jsonify({'success': ok, 'message': '재고 보드 갱신 완료' if ok else '실패 (stock 채널/토큰 확인)'})
 
 
+# ============ 사이트 팝업 공지 ============
+def _popup_ensure():
+    conn = db.get_conn()
+    conn.execute("CREATE TABLE IF NOT EXISTS site_popups ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, url TEXT, "
+                 "image BLOB, image_mime TEXT, active INTEGER DEFAULT 1, "
+                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+    conn.commit()
+    return conn
+
+
+@app.route('/api/popup', methods=['POST'])
+@login_required
+def api_popup_create():
+    title = (request.form.get('title') or '').strip()[:80]
+    body = (request.form.get('body') or '').strip()[:600]
+    url = (request.form.get('url') or '').strip()[:300]
+    if not title and not body and not request.files.get('image'):
+        return jsonify({'success': False, 'error': '내용이나 이미지를 넣어주세요.'})
+    img, mime = None, None
+    f = request.files.get('image')
+    if f and f.filename:
+        data = f.read(3 * 1024 * 1024 + 1)
+        if len(data) > 3 * 1024 * 1024:
+            return jsonify({'success': False, 'error': '이미지는 3MB 이하만 가능합니다.'})
+        img, mime = data, (f.mimetype or 'image/png')
+    conn = _popup_ensure()
+    try:
+        conn.execute("UPDATE site_popups SET active=0")
+        cur = conn.execute("INSERT INTO site_popups (title, body, url, image, image_mime) VALUES (?,?,?,?,?)",
+                           (title, body, url, img, mime))
+        conn.commit()
+        return jsonify({'success': True, 'id': cur.lastrowid, 'message': '팝업 등록 완료 (사이트 접속 시 표시)'})
+    finally:
+        conn.close()
+
+
+@app.route('/api/popup/list')
+@login_required
+def api_popup_list():
+    conn = _popup_ensure()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, title, body, url, active, created_at, (image IS NOT NULL) AS has_img "
+            "FROM site_popups ORDER BY id DESC LIMIT 20")]
+        return jsonify({'popups': rows})
+    finally:
+        conn.close()
+
+
+@app.route('/api/popup/<int:pid>', methods=['DELETE'])
+@login_required
+def api_popup_delete(pid):
+    conn = _popup_ensure()
+    try:
+        conn.execute("DELETE FROM site_popups WHERE id=?", (pid,))
+        conn.commit()
+        return jsonify({'success': True, 'message': '삭제 완료'})
+    finally:
+        conn.close()
+
+
+@app.route('/store/popup')
+def store_popup_get():
+    conn = _popup_ensure()
+    try:
+        r = conn.execute("SELECT id, title, body, url, (image IS NOT NULL) AS has_img, created_at "
+                         "FROM site_popups WHERE IFNULL(active,1)=1 ORDER BY id DESC LIMIT 1").fetchone()
+        return jsonify({'popup': dict(r) if r else None})
+    finally:
+        conn.close()
+
+
+@app.route('/store/popup/image/<int:pid>')
+def store_popup_image(pid):
+    conn = _popup_ensure()
+    try:
+        r = conn.execute("SELECT image, image_mime FROM site_popups WHERE id=?", (pid,)).fetchone()
+    finally:
+        conn.close()
+    if not r or not r['image']:
+        abort(404)
+    import io as _io
+    return send_file(_io.BytesIO(r['image']), mimetype=r['image_mime'] or 'image/png', max_age=300)
+
+
 # ============ 디스코드 공지(발송 전용) ============
 ANNOUNCE_PRESETS = {
     'buy':           ('🍪 쿠키 바로 구매하기 🍪', '/store/', ''),

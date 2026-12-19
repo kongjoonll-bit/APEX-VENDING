@@ -3122,6 +3122,83 @@ document.addEventListener('DOMContentLoaded', function(){
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(function(){}); }
 });
 </script>
+
+<div id="sitePopup" aria-hidden="true">
+  <div class="sp-back" onclick="popClose()"></div>
+  <div class="sp-box" role="dialog" aria-modal="true">
+    <button class="sp-x" onclick="popClose()" aria-label="닫기">×</button>
+    <img id="spImg" alt="" style="display:none">
+    <div class="sp-body">
+      <h3 id="spTitle"></h3>
+      <p id="spText"></p>
+      <a id="spLink" class="btn btn-primary" href="#" style="display:none" target="_blank" rel="noopener">자세히 보기</a>
+    </div>
+    <div class="sp-foot">
+      <button class="sp-b1" onclick="popWeek()">일주일간 보지 않기</button>
+      <button class="sp-b2" onclick="popClose()">닫기</button>
+    </div>
+  </div>
+</div>
+<style>
+#sitePopup{position:fixed;inset:0;z-index:950;display:none;align-items:center;justify-content:center;padding:20px}
+#sitePopup.on{display:flex}
+.sp-back{position:absolute;inset:0;background:rgba(4,7,12,.74);backdrop-filter:blur(7px)}
+.sp-box{position:relative;width:min(420px,100%);max-height:86vh;overflow:auto;border-radius:20px;
+  border:1px solid rgba(148,163,184,.22);background:linear-gradient(180deg,rgba(20,26,38,.99),rgba(9,13,20,.99));
+  box-shadow:0 40px 90px -26px rgba(0,0,0,.92);animation:spPop .26s cubic-bezier(.2,.8,.25,1)}
+@keyframes spPop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.sp-x{position:absolute;right:10px;top:8px;width:30px;height:30px;border:0;border-radius:9px;cursor:pointer;
+  background:rgba(10,14,21,.72);color:#cfdaea;font-size:17px;line-height:1;z-index:3}
+#spImg{display:block;width:100%;max-height:52vh;object-fit:cover}
+.sp-body{padding:18px 20px 6px}
+.sp-body h3{margin:0 0 8px;font-size:16.5px;font-weight:900;color:#fff;line-height:1.4}
+.sp-body p{margin:0;font-size:13px;line-height:1.75;color:#c9d6e6;white-space:pre-wrap}
+.sp-body a{margin-top:14px;display:inline-block;font-size:12.5px}
+.sp-foot{display:flex;align-items:center;gap:8px;padding:14px 18px 18px}
+.sp-foot button{flex:1;height:40px;border-radius:12px;cursor:pointer;font-size:12.5px;font-weight:800;border:1px solid transparent}
+.sp-b1{background:rgba(148,163,184,.1);color:#a9b7c8;border-color:rgba(148,163,184,.2)}
+.sp-b2{background:linear-gradient(140deg,#8ef0c9,#3ad6a5);color:#04121a}
+</style>
+<script>
+(function(){
+  var KEY7 = 'apexPopupHide';
+  function dismissWeek(id){
+    try{ localStorage.setItem('apexPopup7_' + id, String(Date.now())); }catch(e){}
+    popClose();
+  }
+  window.popClose = function(){
+    var m = document.getElementById('sitePopup');
+    if(m) m.classList.remove('on');
+    document.body.style.overflow = '';
+  };
+  window.popWeek = function(){
+    var m = document.getElementById('sitePopup');
+    dismissWeek(m && m.dataset.id);
+  };
+  fetch('/store/popup', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(j){
+    var p = j && j.popup; if(!p) return;
+    var until = 0;
+    try{ until = parseInt(localStorage.getItem('apexPopup7_' + p.id) || '0', 10); }catch(e){}
+    if (until && (Date.now() - until) < 7 * 24 * 3600 * 1000) return;
+    var m = document.getElementById('sitePopup');
+    m.dataset.id = p.id;
+    document.getElementById('spTitle').textContent = p.title || '';
+    document.getElementById('spText').textContent = p.body || '';
+    if(p.has_img){
+      var im = document.getElementById('spImg');
+      im.src = '/store/popup/image/' + p.id;
+      im.style.display = 'block';
+    }
+    if(p.url){
+      var a = document.getElementById('spLink');
+      a.href = p.url;
+      a.style.display = 'inline-block';
+    }
+    m.classList.add('on');
+    document.body.style.overflow = 'hidden';
+  }).catch(function(){});
+})();
+</script>
 </body>
 </html>
 
