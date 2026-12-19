@@ -8,8 +8,10 @@ except Exception:
     _port = 10000
 
 bind = f"0.0.0.0:{_port}"
+worker_class = 'gthread'
 workers = 1
-threads = 4
+threads = 8
+keepalive = 30
 timeout = 120
 graceful_timeout = 30
 accesslog = "-"
