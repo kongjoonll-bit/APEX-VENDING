@@ -415,6 +415,48 @@ display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1p
   </div>
   {% endif %}
 
+
+  <div class="shopSearch">
+    <style>
+    .shopSearch{margin:14px 0 4px;position:relative}
+    .shopSearch input{width:100%;height:42px;padding:0 14px 0 40px;border-radius:12px;font-size:13.5px;
+      background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.18);color:#e9f0fa;outline:none}
+    .shopSearch input:focus{border-color:rgba(58,214,165,.45);background:rgba(58,214,165,.05)}
+    .shopSearch .si{position:absolute;left:14px;top:13px;font-size:13px;color:#6b7a8e}
+    .shopSearch .cnt{position:absolute;right:14px;top:13px;font-size:11px;color:#7b8a9d}
+    </style>
+    <span class="si">🔍</span>
+    <input id="shopQ" placeholder="상품 검색 (이름·설명·카테고리)" autocomplete="off">
+    <span class="cnt" id="shopQc"></span>
+  </div>
+  <script>
+  (function(){
+    var q = document.getElementById('shopQ');
+    if(!q) return;
+    function cards(){
+      return Array.prototype.slice.call(document.querySelectorAll('#grid .p-card, #grid .card, .grid .p-card'));
+    }
+    function run(){
+      var v = (q.value || '').trim().toLowerCase();
+      var list = cards(), shown = 0;
+      list.forEach(function(el){
+        var txt = (el.textContent || '').toLowerCase();
+        var hit = !v || txt.indexOf(v) >= 0;
+        el.style.display = hit ? '' : 'none';
+        if(hit) shown++;
+      });
+      // 카테고리 섹션 헤더 숨김 처리(비어있으면)
+      Array.prototype.forEach.call(document.querySelectorAll('.cat-sec, .sec-head'), function(h){
+        var any = h.parentNode && h.parentNode.querySelectorAll('#grid .p-card:not([style*="display: none"])').length;
+        if(v) h.style.opacity = '0.4'; else h.style.opacity = '';
+      });
+      var cEl = document.getElementById('shopQc');
+      if(cEl) cEl.textContent = v ? (shown + '개') : '';
+    }
+    q.addEventListener('input', run);
+  })();
+  </script>
+
   {% if cstats is defined %}
   <section class="ckx" data-last="{{ ck_last_ts }}" data-interval="{{ ck_interval }}">
     <style>
