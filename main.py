@@ -1,3 +1,61 @@
+
+# ===== Render 포트 스캔 통과용 초기 리스너 =====
+# 무거운 앱 초기화 전에 PORT 를 먼저 열어 "No open HTTP ports" 를 방지한다.
+# 실제 서버가 뜨기 직전에 닫고 포트를 넘겨준다.
+_STUB = {'srv': None}
+
+
+def _start_early_listener():
+    import socket
+    import threading
+    try:
+        port = int(os.environ.get('PORT') or (10000 if os.environ.get('RENDER') else 0) or 0)
+    except Exception:
+        port = 0
+    if not port:
+        return
+    try:
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class _H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b'{"ok":true,"booting":true}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_HEAD(self):
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        srv = ThreadingHTTPServer(('0.0.0.0', port), _H)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, daemon=True, name='early-port').start()
+        _STUB['srv'] = srv
+        print("[BOOT] early listener on 0.0.0.0:%d" % port, flush=True)
+    except OSError as e:
+        print("[BOOT] early listener skip (port busy): %s" % e, flush=True)
+
+
+def _stop_early_listener():
+    srv = _STUB.get('srv')
+    if not srv:
+        return
+    try:
+        srv.shutdown()
+        srv.server_close()
+    except Exception:
+        pass
+    _STUB['srv'] = None
+
+
+_start_early_listener()
+
 import os
 import sys
 
@@ -4611,6 +4669,7 @@ if __name__ == '__main__':
     # Render 에서는 PORT 가 주입되지만, 수동 실행/환경 누락 시에도 10000 으로 바인딩한다.
     _default_port = 10000 if os.environ.get('RENDER') else 5000
     port = int(os.environ.get('PORT') or _default_port)
+    _stop_early_listener()
     logger.info(f"[START] Flask listening on 0.0.0.0:{port}")
     app.run(host='0.0.0.0', port=port, debug=False, threaded=True)
 
