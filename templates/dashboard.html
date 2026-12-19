@@ -4132,5 +4132,120 @@ th{font-size:11px!important;letter-spacing:.06em;color:#8b96a8!important;font-we
   .btn,button{height:34px!important;font-size:12px!important}
 }
 </style>
+
+<style id="apxSearchAll">
+#apxRes{position:absolute;left:8px;right:8px;top:44px;z-index:120;max-height:320px;overflow-y:auto;
+  border-radius:12px;border:1px solid rgba(148,163,184,.2);
+  background:linear-gradient(180deg,rgba(19,24,33,.99),rgba(10,14,20,.99));
+  box-shadow:0 26px 60px -20px rgba(0,0,0,.9);display:none;padding:5px}
+#apxRes.on{display:block}
+#apxRes .r{display:block;padding:8px 10px;border-radius:8px;cursor:pointer;text-decoration:none}
+#apxRes .r:hover{background:rgba(58,214,165,.12)}
+#apxRes .r b{display:block;font-size:12px;color:#e8eef7;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#apxRes .r small{font-size:10px;color:#6b7a8e;letter-spacing:.04em}
+#apxRes .none{padding:10px;font-size:11.5px;color:#6b7a8e}
+.apxHit{outline:2px solid rgba(58,214,165,.55);outline-offset:3px;border-radius:16px;
+  animation:apxHit 1.4s ease}
+@keyframes apxHit{0%{box-shadow:0 0 0 0 rgba(58,214,165,.45)}100%{box-shadow:0 0 0 18px rgba(58,214,165,0)}}
+</style>
+<script id="apxSearchAllJs">
+(function(){
+  var input = document.getElementById('apxSearchInput');
+  if(!input) return;
+
+  var linkByTab = {};
+  Array.prototype.forEach.call(document.querySelectorAll('#apxNav a[data-tab]'), function(a){
+    linkByTab[a.getAttribute('data-tab')] = a;
+  });
+
+  // 전체 카드 인덱스
+  var idx = [];
+  Array.prototype.forEach.call(document.querySelectorAll('.tab-content[id^="tab-"]'), function(tc){
+    var tab = tc.id.replace('tab-', '');
+    Array.prototype.forEach.call(tc.querySelectorAll('.card'), function(card){
+      var h = card.querySelector('h3');
+      var title = (h ? h.textContent : card.textContent).replace(/\s+/g, ' ').trim().slice(0, 90);
+      idx.push({ tab: tab, el: card, title: title,
+                 text: (card.textContent || '').replace(/\s+/g, ' ').toLowerCase() });
+    });
+  });
+
+  var panel = document.createElement('div');
+  panel.id = 'apxRes';
+  input.parentNode.appendChild(panel);
+
+  function tabLabel(tab){
+    var a = linkByTab[tab];
+    return a ? (a.textContent || tab).trim() : tab;
+  }
+
+  function jump(tab, el){
+    var a = linkByTab[tab];
+    if(a) a.click();
+    setTimeout(function(){
+      if(!el) return;
+      el.scrollIntoView({behavior: 'smooth', block: 'center'});
+      el.classList.add('apxHit');
+      setTimeout(function(){ el.classList.remove('apxHit'); }, 1500);
+    }, 90);
+    panel.classList.remove('on');
+    input.value = '';
+  }
+
+  function search(){
+    var q = (input.value || '').trim().toLowerCase();
+    // 메뉴 필터
+    Array.prototype.forEach.call(document.querySelectorAll('#apxNav .apxGroup'), function(g){
+      var any = false;
+      Array.prototype.forEach.call(g.querySelectorAll('a'), function(a){
+        var hit = !q || (a.textContent || '').toLowerCase().indexOf(q) >= 0;
+        a.style.display = hit ? '' : 'none';
+        if(hit) any = true;
+      });
+      g.style.display = any ? '' : 'none';
+    });
+
+    if(!q){ panel.classList.remove('on'); panel.innerHTML = ''; return; }
+
+    var hits = idx.filter(function(x){
+      return x.text.indexOf(q) >= 0 || x.title.toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 12);
+
+    if(!hits.length){
+      panel.innerHTML = '<div class="none">"' + q + '" 결과 없음</div>';
+      panel.classList.add('on');
+      return;
+    }
+    panel.innerHTML = '';
+    hits.forEach(function(x){
+      var d = document.createElement('div');
+      d.className = 'r';
+      var b = document.createElement('b');
+      b.textContent = x.title || '(제목 없음)';
+      var sm = document.createElement('small');
+      sm.textContent = tabLabel(x.tab);
+      d.appendChild(b); d.appendChild(sm);
+      d.addEventListener('click', function(){ jump(x.tab, x.el); });
+      panel.appendChild(d);
+    });
+    panel.classList.add('on');
+  }
+
+  input.addEventListener('input', search);
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){
+      var first = panel.querySelector('.r');
+      if(first) first.click();
+    } else if(e.key === 'Escape'){
+      panel.classList.remove('on');
+      input.value = '';
+      search();
+    }
+  });
+  document.addEventListener('click', function(e){
+    if(!panel.contains(e.target) && e.target !== input) panel.classList.remove('on');
+  });
+})();
+</script>
 </body>
 </html>
