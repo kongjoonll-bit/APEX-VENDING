@@ -718,21 +718,7 @@ def _notify_admin_restock(product, added, total_stock=None):
     except Exception as _ce:
         logger.warning(f"[RESTOCK] 카드 생성 실패: {_ce}")
 
-    # 1) 관리자 DM
-    raw_ids = str(db.get_setting('admin_alert_dm_ids', '') or '')
-    ids = [x for x in raw_ids.replace(',', ' ').split() if x.strip().isdigit()]
-    if not ids:
-        try:
-            ids = [str(a.get('user_id') if isinstance(a, dict) else a[0])
-                   for a in (db.get_admins() or [])]
-            ids = [x for x in ids if str(x).isdigit()]
-        except Exception:
-            ids = []
-    for uid in ids[:5]:
-        try:
-            send_dm_with_file(uid, None, content=text)
-        except Exception as e:
-            logger.warning(f"[RESTOCK] DM 실패 {uid}: {e}")
+    # 1) 관리자 DM 은 보내지 않음 (채널 알림만)
 
     # 2) 지정 채널(또는 재고 채널) — 멘션 + 안내 + 이미지 카드
     try:
@@ -756,15 +742,44 @@ def _notify_admin_restock(product, added, total_stock=None):
             lines.append('')
             lines.append('> 대시보드 입고')
             content = '\n'.join(lines).strip()
-            _sp3._discord_post(cid, content=content)
             if _png:
                 _sp3._discord_post_file(cid, _png, {
                     'color': 0x3AD6A5,
                     'author': {'name': 'APEX VENDING · 재고 입고'},
                     'image': {'url': 'attachment://restock.png'},
-                }, filename='restock.png')
+                }, filename='restock.png', content=content)
+            else:
+                _sp3._discord_post(cid, content=content)
         except Exception as e:
             logger.warning(f"[RESTOCK] 채널 실패: {e}")
+
+
+    # 요청자에게 1회 알림 (재고요청한 사람만)
+    try:
+        conn = db.get_conn()
+        reqs = conn.execute(
+            "SELECT id, user_id FROM stock_requests WHERE status='open' AND (product_hint=? OR product_hint LIKE ?)",
+            (name, '%' + name + '%')).fetchall()
+        for rq in reqs:
+            uid = str(rq['user_id'] or '')
+            if uid.isdigit():
+                try:
+                    if _png:
+                        send_dm_with_file(uid, _png, embed_dict={
+                            'color': 0x3AD6A5,
+                            'author': {'name': 'APEX VENDING · 재고 입고'},
+                            'description': '요청하신 **%s** 가 입고되었습니다!' % name,
+                            'image': {'url': 'attachment://restock.png'},
+                        }, filename='restock.png')
+                    else:
+                        send_dm_with_file(uid, None, content='요청하신 %s 가 입고되었습니다!' % name)
+                except Exception:
+                    pass
+            conn.execute("UPDATE stock_requests SET status='notified' WHERE id=?", (rq['id'],))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"[RESTOCK] 요청자 알림: {e}")
 
     # 3) 외부 웹훅 (문자/SMS 게이트웨이 · Tasker · Zapier 등)
     try:

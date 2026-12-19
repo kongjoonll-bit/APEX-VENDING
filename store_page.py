@@ -435,7 +435,7 @@ def _purchase_card_png(user_name, product, amount, qty, order_id, uid,
         return None
 
 
-def _discord_post_file(channel_id, png, embed, filename="receipt.png"):
+def _discord_post_file(channel_id, png, embed, filename="receipt.png", content=None):
     token = (os.getenv("DISCORD_TOKEN") or "").strip()
     if not token:
         try:
@@ -447,6 +447,9 @@ def _discord_post_file(channel_id, png, embed, filename="receipt.png"):
         return False
     try:
         payload = {"embeds": [dict(embed)]}
+        if content:
+            payload["content"] = str(content)[:1900]
+            payload["allowed_mentions"] = {"parse": ["roles"]}
         r = requests.post(
             f"https://discord.com/api/v10/channels/{cid}/messages",
             headers={"Authorization": f"Bot {token}"},
@@ -1475,9 +1478,17 @@ def discord_link_request():
             conn.close()
             return redirect(url_for('store.me_page', err='taken'))
         code = f"{secrets.randbelow(900000) + 100000}"
-        c.execute("UPDATE store_accounts SET discord_id=?, verified=0, vcode=?, "
-                  "vexp=datetime('now','+10 minutes') WHERE username=?", (did, code, u))
-        conn.commit()
+        for _try in range(4):
+            try:
+                c.execute("UPDATE store_accounts SET discord_id=?, verified=0, vcode=?, "
+                          "vexp=datetime('now','+10 minutes') WHERE username=?", (did, code, u))
+                conn.commit()
+                break
+            except Exception as _le:
+                if 'locked' in str(_le).lower() and _try < 3:
+                    time.sleep(0.6 * (_try + 1))
+                    continue
+                raise
         conn.close()
     except Exception as ex:
         logger.warning(f"[store] link req: {ex}")
