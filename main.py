@@ -54,7 +54,8 @@ def _stop_early_listener():
     _STUB['srv'] = None
 
 
-_start_early_listener()
+if __name__ == '__main__':
+    _start_early_listener()
 
 import os
 import sys
@@ -748,8 +749,6 @@ def _notify_admin_restock(product, added, total_stock=None):
             lines = []
             if use_ping and role.isdigit():
                 lines.append('<@&%s>' % role)
-            if req_ch.isdigit():
-                lines.append('<#%s>' % req_ch)
             price = int((product or {}).get('price') or 0)
             lines.append('')
             lines.append('**%s %s개 입고완료**' % (name, int(added or 0)))
@@ -2529,6 +2528,14 @@ def _stock_board_text():
     conn.close()
     head = '지금 구매 가능한 상품 **%d종** · 총 재고 **%d개**' % (kinds, total)
     return head + ('\n' + '\n'.join(lines[:20]) if lines else '\n\n현재 판매 가능한 재고가 없습니다.'), kinds, total
+
+
+def _ts_utc(txt):
+    import datetime as _dt
+    try:
+        return _dt.datetime.strptime(str(txt)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=_dt.timezone.utc).timestamp()
+    except Exception:
+        return 0.0
 
 
 def _stock_board_items():
