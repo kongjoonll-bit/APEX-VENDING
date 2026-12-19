@@ -4066,5 +4066,71 @@ input,select,textarea{border-radius:10px!important}
   if(active) active.scrollIntoView({block: 'nearest'});
 })();
 </script>
+
+<style id="apxFix">
+/* ===== 사이드바 정렬 강제 (기존 규칙 덮어쓰기) ===== */
+.sidebar{display:flex!important;flex-direction:column!important;height:100vh!important;
+  padding:16px 12px!important;overflow:hidden!important;gap:10px!important}
+.sidebar nav,.sidebar #apxNav{margin-top:0!important;flex:1 1 auto!important;min-height:0!important;
+  overflow-y:auto!important;overflow-x:hidden!important}
+.sidebar nav a{display:flex!important;align-items:center!important;gap:9px!important;
+  height:34px!important;padding:0 11px!important;margin:0 0 2px!important;
+  font-size:12.5px!important;font-weight:700!important;line-height:1!important;
+  border-left:0!important;border-radius:10px!important;color:#a9b7c8!important;
+  transform:none!important;transition:background .16s,color .16s!important}
+.sidebar nav a:hover{background:rgba(255,255,255,.05)!important;color:#eaf1fa!important;transform:none!important}
+.sidebar nav a.active{background:linear-gradient(90deg,rgba(58,214,165,.16),rgba(58,214,165,.02))!important;
+  color:#8ef0c9!important;box-shadow:inset 2px 0 0 #3AD6A5!important;border-left:0!important}
+.sidebar nav a i{width:14px!important;margin:0!important;font-size:12px!important;text-align:center!important;flex:none!important}
+.sidebar nav a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apxGroupT{height:auto!important;margin:2px 0 4px!important}
+.apxGroup{margin-bottom:4px!important}
+.sidebar nav > .apxGroup:last-child{margin-bottom:0!important}
+/* 로그아웃: 절대배치 해제 → 하단 고정 영역 */
+.sidebar .logout{position:static!important;width:auto!important;text-align:left!important;
+  margin:6px 0 0!important;padding:10px 8px 2px!important;border-top:1px solid rgba(148,163,184,.14)!important}
+.sidebar .logout a{display:flex!important;align-items:center!important;gap:8px!important;
+  height:32px!important;font-size:12px!important;color:#8b98a9!important;transform:none!important}
+.sidebar .logout a:hover{color:#ff9f9f!important;transform:none!important}
+.apxSearch{flex:none}
+#apxNoResult{padding:6px 12px!important}
+/* 모바일: 60px 아이콘 모드 무력화 */
+@media(max-width:900px){
+  .sidebar{width:100%!important;height:auto!important;flex-direction:row!important;align-items:center!important;
+    padding:9px 10px!important;gap:8px!important}
+  .sidebar #apxNav{flex-direction:row!important;overflow-x:auto!important;overflow-y:hidden!important;
+    display:flex!important;gap:4px!important}
+  .sidebar nav a{height:30px!important;padding:0 9px!important;font-size:11.5px!important;white-space:nowrap!important}
+  .sidebar .logout{position:static!important;margin:0!important;padding:0!important;border:0!important;width:auto!important}
+  .main{margin-left:0!important;padding-top:64px!important}
+}
+@media(max-width:768px){
+  .sidebar{width:100%!important}
+  .sidebar .logo{display:none!important}
+  .main{margin-left:0!important}
+}
+</style>
+<style id="apxRatio">
+/* ===== 컨트롤/카드 비율 통일 ===== */
+.card{padding:16px!important;margin-bottom:14px;border-radius:16px!important}
+.card h3{font-size:13px!important;margin:0 0 12px!important;letter-spacing:0!important}
+.card p{margin:0 0 8px;line-height:1.65}
+.card > *:last-child{margin-bottom:0}
+input,select,textarea{height:36px!important;padding:0 11px!important;font-size:12.5px!important;
+  border-radius:10px!important;box-sizing:border-box}
+textarea{height:auto!important;padding:10px 11px!important;line-height:1.6!important}
+input[type="checkbox"],input[type="radio"]{height:auto!important;width:15px;padding:0!important}
+input[type="file"]{height:auto!important;padding:7px 10px!important;font-size:11.5px!important}
+.btn,button{height:36px!important;padding:0 14px!important;font-size:12.5px!important;
+  border-radius:10px!important;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:9px 8px!important;text-align:left;border-bottom:1px solid rgba(148,163,184,.12)}
+th{font-size:11px!important;letter-spacing:.06em;color:#8b96a8!important;font-weight:800!important}
+.grid,.statsGrid,.apexKpiGrid{gap:12px!important}
+@media(max-width:640px){
+  .card{padding:14px!important}
+  .btn,button{height:34px!important;font-size:12px!important}
+}
+</style>
 </body>
 </html>
