@@ -709,7 +709,7 @@ label{color:var(--apex-muted);font-size:12.5px;font-weight:600}
 }
 </style>
 </head>
-<body>
+<body data-sa="{{ 1 if super_admin else 0 }}">
     <div class="bg-animation"></div>
     
     <!-- Sidebar -->
@@ -4245,6 +4245,25 @@ th{font-size:11px!important;letter-spacing:.06em;color:#8b96a8!important;font-we
   document.addEventListener('click', function(e){
     if(!panel.contains(e.target) && e.target !== input) panel.classList.remove('on');
   });
+})();
+</script>
+
+<script id="saGuard">
+(function(){
+  var sa = document.body.getAttribute('data-sa') === '1';
+  if(sa) return;
+  function purge(){
+    document.querySelectorAll('[onclick*="delKey"],[onclick*="deleteKey"],[data-del-key],.key-del').forEach(function(el){
+      el.remove();
+    });
+    // 재고 표의 삭제 버튼(빨간 휴지통) 숨김
+    document.querySelectorAll('#keysTable button,#keysBody button,.keys-table button').forEach(function(b){
+      var t = (b.textContent || '') + (b.className || '');
+      if(/삭제|trash|danger/i.test(t)) b.remove();
+    });
+  }
+  document.addEventListener('DOMContentLoaded', purge);
+  new MutationObserver(purge).observe(document.body, {childList: true, subtree: true});
 })();
 </script>
 </body>
