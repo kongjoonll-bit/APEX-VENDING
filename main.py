@@ -675,7 +675,7 @@ def _notify_admin_restock(product, added, total_stock=None):
         except Exception as e:
             logger.warning(f"[RESTOCK] DM 실패 {uid}: {e}")
 
-    # 2) 지정 채널(또는 재고 채널)
+    # 2) 지정 채널(또는 재고 채널) — 멘션 + 안내 + 이미지 카드
     try:
         cid = (str(db.get_setting('admin_stock_alert_channel', '') or '').strip()
                or str(db.get_setting('stock_channel_id', '') or '').strip())
@@ -683,19 +683,29 @@ def _notify_admin_restock(product, added, total_stock=None):
         cid = ''
     if cid.isdigit():
         try:
+            import store_page as _sp3
+            role = str(db.get_setting('stock_ping_role_id', '') or '').strip()
+            req_ch = str(db.get_setting('stock_request_channel_id', '') or '').strip()
+            use_ping = str(db.get_setting('stock_ping_role_mention', '1') or '1') not in ('0', 'false', 'off')
+            lines = []
+            if use_ping and role.isdigit():
+                lines.append('<@&%s>' % role)
+            if req_ch.isdigit():
+                lines.append('<#%s>' % req_ch)
+            price = int((product or {}).get('price') or 0)
+            lines.append('')
+            lines.append('**%s %s개 입고완료**' % (name, int(added or 0)))
+            lines.append('입고 +%s개 · 현재 %s개 · %s원' % (int(added or 0), int(stock), format(price, ',')))
+            lines.append('')
+            lines.append('> 대시보드 입고')
+            content = '\n'.join(lines).strip()
+            _sp3._discord_post(cid, content=content)
             if _png:
-                import store_page as _sp2
-                _sp2._discord_post_file(cid, _png, {
+                _sp3._discord_post_file(cid, _png, {
                     'color': 0x3AD6A5,
                     'author': {'name': 'APEX VENDING · 재고 입고'},
                     'image': {'url': 'attachment://restock.png'},
                 }, filename='restock.png')
-            else:
-                token = (os.getenv('DISCORD_TOKEN') or '').strip() or str(db.get_setting('discord_token', '') or '').strip()
-                if token:
-                    requests.post(f'https://discord.com/api/v10/channels/{cid}/messages',
-                                  headers={'Authorization': f'Bot {token}', 'Content-Type': 'application/json'},
-                                  json={'content': text}, timeout=10)
         except Exception as e:
             logger.warning(f"[RESTOCK] 채널 실패: {e}")
 
